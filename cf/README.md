@@ -75,20 +75,21 @@ woo3an.top/ws?...      Worker → 每个房间号一个 Durable Object
 
 ## 常用命令
 
+以下命令在 `cf/` 下运行，使用 Node.js 24。首次运行先执行 `npm ci`。
+
 ```bash
 # 本地起真实 Worker（workerd）
-npx wrangler dev --port 8788
+npm run build && npx wrangler dev --port 8788
 
 # 部署：推到 main 由 .github/workflows/deploy.yml 自动跑下面这条，
 # 本机手动部署才需要敲（需先 npx wrangler login 授权一次）
-npx wrangler deploy --no-bundle
+npm run build && npx wrangler deploy --no-bundle
 
-# 服务端协议测试（本地或线上）
-node test-room.js
-WS_URL=wss://woo3an.top/ws node test-room.js
+# 托管和协议测试（自动分配本机端口，模拟超时为 2 秒，结束时退出）
+npm test
 
 # 浏览器 e2e（本地模拟服务 + headless Chrome）
-node mock-server.js        # 另开一个终端
+npm start                 # 自动构建后启动服务
 # 然后访问 http://127.0.0.1:8911/dev/__e2e.html
 ```
 
@@ -102,5 +103,5 @@ node mock-server.js        # 另开一个终端
 
 - 服务端**不跑游戏规则**（只做房间记录 + 事件追加），规则在客户端，与 CloudBase 版一致。
   因此：无防作弊，只适合熟人局。
-- `public/index.html` 是同步产物，改游戏请改项目根的 `index.html` 再复制过来。
+- `public/index.html` 是同步产物，改游戏请改项目根的 `index.html` 再执行 `npm run build`。
 - 免费额度用尽会拒绝服务（不会产生账单），下月重置。

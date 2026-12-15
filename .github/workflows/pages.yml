@@ -26,7 +26,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - uses: actions/configure-pages@v5
         with:
           # 首次运行自动把 Pages 打开（省掉去 Settings 里点一遍）

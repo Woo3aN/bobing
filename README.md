@@ -173,7 +173,8 @@ cd bobing
 python -m http.server 8000
 
 # 联机调试：起本地房间服务（协议与线上一致）
-cd cf && node mock-server.js        # 默认 127.0.0.1:8911
+npm --prefix cf ci                 # 首次安装依赖，使用 Node.js 24
+npm --prefix cf start              # 自动构建，默认 127.0.0.1:8911
 ```
 
 调试 / 预览参数：
@@ -188,13 +189,13 @@ cd cf && node mock-server.js        # 默认 127.0.0.1:8911
 
 ## 部署
 
-**推到 `main` 就上线**：`.github/workflows/deploy.yml` 会自动把游戏部署到 Cloudflare
-（`index.html`、`cf/src/`、`cf/public/`、`cf/wrangler.jsonc` 有变动才跑，改文档不部署）。
+**推到 `main` 后先测试，全部通过才发布**：`.github/workflows/deploy.yml` 会自动把游戏部署到 Cloudflare
+（`index.html`、`cf/src/`、`cf/build.cjs`、`cf/public/`、`cf/wrangler.jsonc` 有变动才跑，改文档不部署）。
 备用入口由 `pages.yml` 同步更新，都不用手敲命令。
 
 ```bash
 # 本机手动部署（Worker 名 bobing-game）
-cd cf && npx wrangler deploy --no-bundle
+cd cf && npm run build && npx wrangler deploy --no-bundle
 ```
 
 首次用 Actions 前，去仓库 **Settings → Secrets and variables → Actions** 添加一个仓库密钥
@@ -210,13 +211,16 @@ cd cf && npx wrangler deploy --no-bundle
 
 ## 自检
 
+只编辑根目录的 `index.html`。运行 `npm --prefix cf run build` 生成并校验 `cf/public/index.html`，生成文件不入库。
+分支推送和 PR 自动运行房间测试、浏览器探针。两个发布流程都复用 `.github/workflows/check.yml`，测试失败时停止发布。
+
 ```bash
-# 全套浏览器探针（13 组 481 项断言 + 520/360 窄视口回归），一条命令跑完
+# 全套浏览器探针（13 组，含 46,656 种骰面穷举 + 520/360 窄视口回归），一条命令跑完
 bash tools/run_probes.sh
 
-# 协议测试（59 项，需先起 mock-server）
-cd cf && node mock-server.js &
-WS_URL=ws://127.0.0.1:8911/ws node test-room.js
+# 房间回归（5 项）和联机协议（59 项），自动启动并关闭本地模拟服务
+npm --prefix cf ci
+npm --prefix cf test
 
 # 音频恢复路径回归（把 AudioContext 挂起，再走各条"回到前台"的唤醒路径）
 # 需先起一个调试版 Chrome，且要带 --autoplay-policy=no-user-gesture-required，

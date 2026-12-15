@@ -28,9 +28,9 @@ jobs:
     env:
       CLOUDFLARE_ACCOUNT_ID: 4fbd588701e01fbe0f3a2cce7c02d7b5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
 
