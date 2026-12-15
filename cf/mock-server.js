@@ -318,5 +318,8 @@ server.on('upgrade', (req, socket, head) => {
   });
 });
 
-server.listen(8911, '127.0.0.1', () => console.log('mock room service on http://127.0.0.1:8911'));
-setTimeout(() => process.exit(0), 1800000);
+if (require.main === module) {
+  server.listen(8911, '127.0.0.1', () => console.log('mock room service on http://127.0.0.1:8911'));
+  setTimeout(() => process.exit(0), 1800000);
+}
+module.exports = server;

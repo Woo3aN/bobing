@@ -1,0 +1,26 @@
+name: 博饼回归测试
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm --prefix cf ci --ignore-scripts
+      - name: 构建、托管回归和本地房间协议
+        run: npm --prefix cf test
+      - name: Chrome 判奖穷举、游戏流程与窄屏回归
+        run: CHROME=google-chrome bash tools/run_probes.sh

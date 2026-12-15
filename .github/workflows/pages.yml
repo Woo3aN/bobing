@@ -15,7 +15,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
   deploy:
+    needs: verify
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -26,6 +31,7 @@ jobs:
         with:
           # 首次运行自动把 Pages 打开（省掉去 Settings 里点一遍）
           enablement: true
+      - run: node cf/build.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

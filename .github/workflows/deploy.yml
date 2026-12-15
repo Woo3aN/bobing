@@ -7,6 +7,7 @@ on:
     paths:
       - 'index.html'
       - 'cf/src/**'
+      - 'cf/build.cjs'
       - 'cf/public/**'
       - 'cf/wrangler.jsonc'
       - '.github/workflows/deploy.yml'
@@ -17,7 +18,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
   deploy:
+    needs: verify
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: 4fbd588701e01fbe0f3a2cce7c02d7b5
@@ -28,12 +34,8 @@ jobs:
         with:
           node-version: 24
 
-      # 游戏本体是仓库根的 index.html，Worker 的静态资源目录是 cf/public。
-      # 部署前同步一次，免得忘了手动 cp 就上线旧版本。
-      - name: 同步游戏本体
-        run: |
-          cp index.html cf/public/index.html
-          node --check cf/src/worker.js
+      - name: 生成 Worker 静态页面
+        run: node cf/build.cjs
 
       - name: 部署
         working-directory: cf

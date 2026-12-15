@@ -19,11 +19,12 @@ UD="${BOBING_PROBE_UD:-$ROOT/.workbuddy/probe-ud}"
 if command -v cygpath >/dev/null 2>&1; then UD="$(cygpath -m "$UD")"; fi
 mkdir -p "$UD" || { echo "无法创建 $UD"; exit 1; }
 # Windows 版 Chrome 要 `file:///C:/...`（MSYS 风格的 /c/... 它不认）→ 用 cygpath 转
-if command -v cygpath >/dev/null 2>&1; then URLROOT="$(cygpath -m "$ROOT")"; else URLROOT="$ROOT"; fi
+if command -v cygpath >/dev/null 2>&1; then URLROOT="$(cygpath -m "$ROOT")"; else URLROOT="${ROOT#/}"; fi
 BAD=0
 
 run_probe() {   # mode w h tag
-  local mode="$1" w="$2" h="$3" tag="$4" ud="$UD/$tag"
+  local mode="$1" w="$2" h="$3" tag="$4"
+  local ud="$UD/$tag"
   rm -rf "$ud"
   "$CHROME" --headless=new --disable-gpu --allow-file-access-from-files \
     --user-data-dir="$ud" --window-size="$w,$h" --virtual-time-budget=90000 \
@@ -35,7 +36,7 @@ run_probe() {   # mode w h tag
         console.log('[$mode @${w}x${h}] failed='+j.failed+' total='+j.checks.length+' errors='+j.errors.length);
         f.forEach(c=>console.log('   \u2717 '+c.name+' | '+String(c.detail).slice(0,100)));
         j.errors.forEach(e=>console.log('   ! '+String(e).slice(0,120)));
-        if (j.failed || j.errors.length) process.exitCode = 1;
+        if (!j.checks.length || f.length || j.failed || j.errors.length) process.exitCode = 1;
       }catch(e){console.log('[$mode @${w}x${h}] 解析失败: '+String(d).slice(0,150)); process.exitCode = 1;}});"
   [ $? -ne 0 ] && BAD=$((BAD + 1))
   return 0
