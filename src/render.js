@@ -209,6 +209,7 @@ function updateRollButton() {
   if (state.phase === 'over') { b.disabled = false; b.textContent = '本局结束 · 看结算'; return; }
   if (state.online) {
     /* 掉线时 send 会被静默丢弃 —— 必须换成明确文案，否则看起来就是"点了没反应" */
+    if (state.online.waiting) { b.disabled = true; b.textContent = '等待掷骰结果…'; return; }
     var lk = state.online.link;
     if (lk === 'down') { b.disabled = true; b.textContent = '重连中…'; return; }
     if (lk === 'dead') { b.disabled = true; b.textContent = '连接已断开 · 请退出重进'; return; }

@@ -21,6 +21,9 @@ const target = path.join(__dirname, 'public', 'index.html');
 if (process.argv.includes('--check')) {
   assert(fs.readFileSync(page).equals(Buffer.from(html)), '请运行 npm --prefix cf run build 并提交 index.html');
 } else {
+  // Worker 和前端使用同一份判奖逻辑。
+  fs.writeFileSync(path.join(__dirname, 'src', 'rules.generated.mjs'),
+    read('config.js') + '\n' + read('rules.js') + '\nexport { evaluate, QUOTA_DEFAULT };\n');
   fs.writeFileSync(page, html);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, html);

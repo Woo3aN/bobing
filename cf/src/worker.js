@@ -1,3 +1,4 @@
+import { prepare, record, frame, clearRound } from './turn.mjs';
 /** 房间人数上限（服务端兜底，防界面被挤爆）。
  *  实测 20 人也完全可行：每局约 262 把、人均 13 把、"一份没博到"只占 0.8%
  *  （一秀 32 + 二举 16 + 四进 8 = 56 份，够 20 人分）。本地传阅的上限另由界面控制（2–10 人）。 */
@@ -12,7 +13,7 @@ const MAX_PLAYERS = 20;
  *   · 一个房间号 = 一个 Durable Object 实例（天然单点串行，不需要锁）
  *   · WebSocket 常驻推送（取代 1.2s 轮询）：谁进房、谁掷了什么骰子，立即广播
  *   · Hibernation API：空闲时 DO 不计时长（免费额度关键）
- *   · 服务器只做"房间记录 + 事件追加"，不跑规则（规则在客户端，跟 CloudBase 版一致）
+ *   · v2 由服务器生成点数、检查轮次并维护奖池与收官进度，客户端回放事件
  *
  * 常量：IDLE_PROXY_MS = 15 秒无操作判定（与客户端 IDLE_MS 对齐；切后台的人 socket 常挂着，
  *       off=false 但人不在 —— 其他玩家可替 15 秒没动的座次代博/跳过，2026-09-19 用户实测定）
@@ -21,8 +22,8 @@ const MAX_PLAYERS = 20;
  *   GET /ws?code=1234&op=create|join&name=X&pid=Y   （WebSocket 升级）
  *   GET /*                                          → 静态资源（游戏页面）
  *
- * 客户端消息：{t:'roll', s:座次, d:[6颗点数]} / {t:'start'} / {t:'bye'}
- * 服务器消息：{t:'room', r:房间记录}
+ * 新版客户端消息：{t:'roll', s:座次, gen:局号, turn:回合号} / {t:'start'} / {t:'bye'}
+ * 服务器消息：{t:'room', r:房间记录} 或 {t:'delta', from, event, r:元数据}
  * 错误（HTTP 4xx 文本）：房间号被占用 / 没有这个房间号 / 这局已经开始了
  */
 export default {
@@ -74,7 +75,7 @@ export class RoomDO {
   async save() { await this.ctx.storage.put('rec', this.rec); }
 
   /* 所有座次都在托管中（没有任何"活着且自由"的人）→ 把托管计数补到 5（跳过阶段）。
-     只改状态、不造事件：服务端不知道轮次，乱发事件会让各端回放失步。 */
+     只改状态，不额外写入跳过事件。 */
   settleAllAuto() {
     const r = this.rec;
     if (!r || r.closed || !r.roster || !r.roster.length) return false;
@@ -151,11 +152,13 @@ export class RoomDO {
 
     const rec = await this.load();
 
+    if (rec && !rec.closed && rec.v === 2 && url.searchParams.get('v') !== '2')
+      return new Response('请刷新后加入新版房间', { status: 409 });
     if (op === 'create') {
       const mine = rec && rec.roster.some(p => p.id === pid);
       if (rec && !rec.closed && !mine) return new Response('房间号被占用，换一个', { status: 409 });
       if (!rec || rec.closed) {
-        this.rec = { code, host: pid, started: false, closed: false, roster: [{ id: pid, name }], events: [] };
+        this.rec = { code, v: url.searchParams.get('v') === '2' ? 2 : 1, host: pid, started: false, closed: false, roster: [{ id: pid, name }], events: [] };
         await this.save();
       }
       /* 房间还在且 pid 是房主 → 刷新重连：直接沿用 */
@@ -247,10 +250,10 @@ export class RoomDO {
     }
   }
 
-  broadcast() {
+  broadcast(incremental = false) {
     if (!this.rec) return;
     this.markOffline();
-    const msg = JSON.stringify({ t: 'room', r: this.rec });
+    const msg = frame(this.rec, incremental);
     for (const ws of this.ctx.getWebSockets()) {
       try { ws.send(msg); } catch (e) { /* 已断开 */ }
     }
@@ -262,6 +265,9 @@ export class RoomDO {
     try { m = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)); } catch (e) { return; }
     await this.load();
     if (!this.rec || this.rec.closed) return;
+
+    const sender = ws.deserializeAttachment() || {};
+    if (!prepare(this.rec, m, sender.pid, sender.spec, msg => ws.send(msg))) return;
 
     if (m.t === 'roll') {
       if (!this.rec.started) return;
@@ -308,12 +314,12 @@ export class RoomDO {
         else if (st.cnt >= 5) return;                                /* 满 5：只能跳过 */
         else st.cnt++;
       }
-      this.rec.events.push({ s: seat, d: m.d.slice(), a: m.a ? 1 : undefined });   /* a=1 代博（仅展示用） */
+      record(this.rec, { s: seat, d: m.d.slice(), a: m.a ? 1 : undefined });   /* a=1 代博（仅展示用） */
       this.rec.lastAct = this.rec.lastAct || {};
       if (!m.a) this.rec.lastAct[seat] = Date.now();   /* 只记**玩家本人**操作；代博不算（否则跳不过去） */
       if (!m.a && this.rec.cancelled) delete this.rec.cancelled[seat];   /* 本人正常掷骰 = 取消托管自然完成 */
       await this.save();
-      this.broadcast();
+      this.broadcast(true);
     } else if (m.t === 'skip') {
       /* 掉线跳过：只允许跳过「已掉线 / 15 秒无操作」的座次（防抢回合）。
          15 秒无操作（假死：socket 没断但人不在）与 off 等价 —— 见 roll 校验的注释。
@@ -354,7 +360,7 @@ export class RoomDO {
       const last = this.rec.events[this.rec.events.length - 1];
       if (last && last.skip && last.s === seat) return;      /* 已跳过 → 忽略重复请求 */
       if (this.rec.events.length >= 5000) return;            /* 兜底上限，同 roll */
-      this.rec.events.push({ s: seat, skip: true });
+      record(this.rec, { s: seat, skip: true });
       /* 不刷新 lastAct：跳过是"别人替他跳"，不代表本人活动（刷了会把 2 分钟无限续期） */
       /* 彻底断线点名：开始代博起超 2 分钟（用户 2026-09-18 定）→ left 带 kicked，
          其他人看到「XX 掉线太久，已被移出本局」；此后该座次的重连/认领一律被拒。 */
@@ -372,7 +378,7 @@ export class RoomDO {
         }
       }
       await this.save();
-      this.broadcast();
+      this.broadcast(true);
     } else if (m.t === 'start') {
       const pid = (ws.deserializeAttachment() || {}).pid;
       if (pid !== this.rec.host) return;          /* 只有房主能开局 */
@@ -408,7 +414,12 @@ export class RoomDO {
       if (pid !== this.rec.host) return;
       this.rec.gen = (this.rec.gen || 0) + 1;   /* 世代号：客户端据此识别"新一局"，
                                                    过期快照防护只对同世代生效（防重开局被冻死在旧视图） */
+      for (const client of this.ctx.getWebSockets()) {
+        const info = client.deserializeAttachment();
+        if (info?.spec) client.serializeAttachment({ ...info, spec: false });
+      }
       this.rec.events = [];
+      clearRound(this.rec);
       this.rec.auto = {}; this.rec.cancelled = {}; this.rec.kickNotified = {};   /* 新局：全部复活 */
       try { await this.ctx.storage.deleteAlarm(); } catch (e) {}
       this.rec.lastAct = this.rec.roster.map(() => Date.now());

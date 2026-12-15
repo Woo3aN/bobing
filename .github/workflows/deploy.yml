@@ -50,8 +50,7 @@ jobs:
             echo "::error::去 Settings → Secrets and variables → Actions 添加后重跑本任务"
             exit 1
           fi
-          # --no-bundle：worker.js 单文件无 import，跳过打包器。
-          npx --yes wrangler@4 deploy --no-bundle
+          npx --yes wrangler@4 deploy
 
       - name: 冒烟检查
         run: |

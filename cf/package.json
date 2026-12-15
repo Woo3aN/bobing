@@ -3,7 +3,7 @@
   "scripts": {
     "build": "node build.cjs",
     "start": "npm run build && node mock-server.js",
-    "test": "npm run build && node --check src/worker.js && node test-auto.mjs && node test-local.cjs"
+    "test": "npm run build && node --check src/worker.js && node test-auto.mjs && node test-turn.mjs && node test-local.cjs"
   },
   "dependencies": {
     "ws": "^8.22.0"

@@ -1,7 +1,7 @@
 /* ============================================================================
    ⑫½ 联机模式（2026-09-16 起）
    ----------------------------------------------------------------------------
-   架构：**事件回放**。房间只存「座次名单 + 掷骰事件序列」，所有客户端从同一
+   架构：**事件回放**。新版房间维护奖池和轮次并推送增量事件，所有客户端从同一
    序列出发各自跑本地规则引擎（doRoll），结果必然一致。
    - 每把恰好一条事件 {s: 座次, d: 六颗点数}；动画/音效/结算全部本地播
    - 传输层可替换：
@@ -55,14 +55,14 @@ var NET = (function () {
      一个房间号 = 一个 Durable Object；WebSocket 常驻推送，**不需要轮询**（CloudBase 版是
      1.2s 轮询，受免费额度约束；这里是推送，一局约 50 个请求当量，等于无限）。
      地址：NET_WS_URL 优先（跨站指向自建服务）；留空 = 同源 /ws。
-     协议：连上即收 {t:'room', r:房间记录}；上行 {t:'roll',s,d} / {t:'start'} / {t:'bye'}。
+     协议：连上即收 {t:'room', r:房间记录}；新版上行 {t:'roll',s,gen,turn} / {t:'start'} / {t:'bye'}。
      房间记录 shape 与 Local/TCB 完全一致 → onRoom(r) 回放逻辑零改动。 */
   var WS = {
     name: 'ws', sock: null, lastRec: null, lastSnap: '', onCb: null,
     retry: 0, wantClose: false, codeNow: null, nameNow: null, pingTimer: null,
     ready: function () { return location.protocol === 'https:' || location.protocol === 'http:'; },
     ep: function (code, op, name) {
-      return this.baseUrl() + '?code=' + code + '&op=' + op + '&name=' + encodeURIComponent(name) + '&pid=' + PEER;
+      return this.baseUrl() + '?v=2&code=' + code + '&op=' + op + '&name=' + encodeURIComponent(name) + '&pid=' + PEER;
     },
     baseUrl: function () {
       var base = NET_WS_URL || ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
@@ -97,7 +97,22 @@ var NET = (function () {
       }, effTo);
       s.onmessage = function (ev) {
         var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.t === 'delta') {
+          var prev = self.lastRec;
+          if (!settled || !prev || prev.code !== m.r.code ||
+              (prev.gen || 0) !== (m.r.gen || 0) || prev.events.length !== m.from) {
+            s.send(JSON.stringify({ t: 'sync' }));
+            return;
+          }
+          m.r.events = prev.events.concat([m.event]);
+          m.t = 'room';
+        }
         if (m.t !== 'room' || !m.r) return;
+        if (state && state.online && state.online.waiting &&
+            (m.r.events.length !== state.rollCount || !m.r.started)) {
+          state.online.waiting = null;
+          updateRollButton();
+        }
         self.lastRec = m.r;
         setLink('ok');                 /* 收到房间帧 = 连接是活的（curLink 去重，不会刷 UI） */
         if (!settled) {
@@ -238,7 +253,26 @@ var NET = (function () {
       });
     },
     /* 掉线跳过：把「轮到的玩家掉线」这一把跳过去（服务端校验后广播给所有人） */
+    action: function (t, seat, auto) {
+      if (!state || !state.online || !this.sock || this.sock.readyState !== 1) return;
+      var online = state.online;
+      if (online.waiting || state.busy || this.lastRec.events.length !== state.rollCount) return;
+      this.sock.send(JSON.stringify({ t: t, s: seat, a: auto ? 1 : undefined,
+        gen: online.gen, turn: state.rollCount }));
+      if (t === 'roll' && !auto) {
+        var token = online.waiting = {};
+        updateRollButton();
+        var self = this;
+        setTimeout(function () {
+          if (!state || state.online !== online || online.waiting !== token) return;
+          online.waiting = null;
+          updateRollButton();
+          if (self.sock && self.sock.readyState === 1) self.sock.send(JSON.stringify({t:'sync'}));
+        }, 3500);
+      }
+    },
     skip: function (seat) {
+      if (this.lastRec && this.lastRec.v === 2) return this.action('skip', seat);
       try { this.sock.send(JSON.stringify({ t: 'skip', s: seat })); } catch (e) {}
     },
     /* 取消托管（本人专用）：服务端删该座次代博状态并广播 */
@@ -251,10 +285,11 @@ var NET = (function () {
       cb && cb(null);
     },
     start: function (code, cb) {
-      try { this.sock.send(JSON.stringify({ t: 'start' })); } catch (e) {}
+      try { this.sock.send(JSON.stringify({ t: 'start', quotas: QUOTA })); } catch (e) {}
       cb && cb(null);
     },
     addEvent: function (code, evt, cb) {
+      if (this.lastRec && this.lastRec.v === 2) return this.action('roll', evt.s, evt.a);
       try { this.sock.send(JSON.stringify({ t: 'roll', s: evt.s, d: evt.d, a: evt.a })); } catch (e) { cb && cb('发送失败'); return; }
       cb && cb(null);
     },
@@ -701,7 +736,7 @@ var NET = (function () {
     document.getElementById('view-setup').style.display = 'none';
     document.getElementById('net-modal').classList.remove('show');
     document.getElementById('view-table').style.display = '';
-    newGame({ players: ps, mode: r.roster.length === 1 ? 'solo' : 'local', fast: wantFast });
+    newGame({ players: ps, roomQuotas: r.quotas, mode: r.roster.length === 1 ? 'solo' : 'local', fast: wantFast });
     buildDice();
     state.online = { seat: seat, code: r.code, kind: cur && cur.name, gen: r.gen || 0, off: r.off || [], offSig: (r.off || []).join(',') };
     setLink('ok');
@@ -862,6 +897,7 @@ var NET = (function () {
       cur.start(codeNow, function (err) { cb && cb(err); });
     },
     roster: function () { return cur ? cur.read(codeNow) : null; },
+    serverDice: function () { return cur === WS && WS.lastRec && WS.lastRec.v === 2; },
     sendRoll: function (s, dice, auto) { cur.addEvent(codeNow, { s: s, d: dice, a: auto ? 1 : undefined }, null); },
     sendSkip: function (seat) { if (cur && cur.skip) cur.skip(seat); },
     /* 取消代博/跳过（本人专用，2026-09-19）：发 cancel → 服务端删代博状态并广播 → 全端停止托管。
@@ -955,7 +991,7 @@ var NET = (function () {
 })();
 
 /* ---------- 联机面板 UI ---------- */
-var NET_BUILD = 'v2026.10.04';   /* 版本号显示在联机面板底部：用户可对照确认 WebView 没有跑旧缓存 */
+var NET_BUILD = 'v2026.12.15d';   /* 版本号显示在联机面板底部：用户可对照确认 WebView 没有跑旧缓存 */
 var NETUI = (function () {
   /* 玩家名跨会话记住（localStorage）：断线「按名字认领」重连靠它（2026-09-18）——
      页面被杀后 PEER 身份丢了，服务端靠「同名 + 原座次离线」认人，名字必须与原先一致 */

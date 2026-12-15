@@ -1,11 +1,6 @@
-# 博饼联机服务（Cloudflare Worker + Durable Object）
+# 博饼房间服务
 
-博饼跨设备联机后端。**零月费**：Worker + Durable Object 都在 Cloudflare 免费额度内。
-
-**额度口径**（6 人局 × 250 掷）：**瓶颈是 SQLite 行写**——每掷一次存一次房间快照，
-一局约 270 行 → 免费额度（10 万行/天）**约 300 局/天**；DO 请求、Worker 请求、
-行读、计算时长各项余量都在几十到上万倍（WS 消息按 20:1 折算、ping 走 auto-response 不计费、
-Hibernation 挂机不烧时长）。详见根目录 `publish/README.md` 的额度表。
+Cloudflare Worker 处理页面和 WebSocket，Durable Object 按房间号保存记录。每次写入仍持久化完整记录，增量优化只影响网络推送。参见 [历史成本估算](../docs/operations.md)。
 
 ## 架构
 
@@ -41,21 +36,35 @@ woo3an.top/ws?...      Worker → 每个房间号一个 Durable Object
 两边都是推到 `main` 自动部署（本仓库 `.github/workflows/deploy.yml`，博客那边
 `.github/workflows/deploy.yml`），用的都是同名仓库密钥 `CLOUDFLARE_API_TOKEN`。
 
-房间记录的数据结构与游戏里的 Local / CloudBase 传输层完全一致，
-游戏侧 `onRoom(r)` 事件回放逻辑零改动 —— 传输层是可插拔的。
+## 开发与部署
 
-## 文件
+以下命令在 `cf/` 中执行。使用 Node.js 24。先构建共享判奖模块，再运行 Worker。
 
-| 文件 | 作用 |
-|---|---|
-| `src/worker.js` | Worker 入口 + `RoomDO`（建房/加入/开局/掷骰广播/重连/解散） |
-| `wrangler.jsonc` | Worker 名 `bobing-game`、静态资源 ASSETS、Durable Object ROOMS、路由 `woo3an.top/bobing*` 与 `woo3an.top/ws*` |
-| `public/index.html` | 游戏本体（由仓库 `src/` 生成，别直接改） |
-| `test-room.js` | 服务端协议测试（Node ws 客户端，44 项断言，含掉线托管/取消/全员解散） |
-| `ws-probe.js` | 线上 WebSocket 直连探针：只做一次 WS 升级、不碰 HTTP 预检，判断握手有没有被路由或缓存拦掉（`node ws-probe.js`） |
-| `mock-server.js` | 本地模拟房间服务（协议与 Worker 一致，供浏览器 e2e 测试用） |
-| `dev/__e2e.html` | 浏览器端到端测试页（双实例建房→加入→对博→重连，23 步） |
-| `public/dev/__auto.html` | 托管/取消按钮专项验证页（9 步，线上也可打开自测） |
+```bash
+npm ci
+npm run build
+npm test
+npx wrangler@4 deploy --dry-run
+```
+
+- `npm start` 启动模拟房间服务。浏览器测试请使用 [本地入口](http://127.0.0.1:8911/?ws=ws%3A%2F%2F127.0.0.1%3A8911%2Fws)。
+- `npx wrangler@4 dev --port 8788` 启动本地 Worker。使用 `?ws=ws://127.0.0.1:8788/ws` 指向该服务。
+- `npm test` 自动启动独立模拟房间，断线阈值缩为 2 秒。`test-auto.mjs` 和 `test-turn.mjs` 直接测试 Worker 和回合逻辑，`test-room.js` 覆盖旧协议。
+- 正式环境由 [部署流程](../.github/workflows/deploy.yml) 构建发布。Worker 使用模块导入，部署必须启用打包。自建时请修改 `wrangler.jsonc`、流程中的账号 ID 和 `../src/network.js` 的 `NET_WS_URL`。
+
+## WebSocket 协议
+
+建房或加入使用 `/ws?v=2&code=1234&op=create|join&name=昵称&pid=客户端标识`。房间协议由创建者确定，以首帧的 `r.v` 为准。无版本号的旧房间保留客户端掷骰。旧版加入 v2 房间会收到 HTTP 409，请更新页面。
+
+| 消息 | 行为 |
+| --- | --- |
+| `start` | 房主传入 `quotas`，五级普通奖项分别取 0–99 的整数，缺省使用默认值。 |
+| `roll` / `skip` | 传 `s`（座次）、`gen`（局号）、`turn`（已有事件数）。均从 0 开始。代博带 `a:1`。服务器检查座次、权限和回合，自行生成点数。 |
+| `room` | 首次连接、重连、房间状态变化或收到 `sync` 时返回完整房间记录。 |
+| `delta` | 正常掷骰或跳过仅发送 `from`、单条 `event` 和不含历史的 `r`。客户端检查局号及序号，不连续时请求 `sync`。 |
+| `reset` | 房主清空事件并递增局号，返回大厅。旧局的掷骰和跳过请求失效。 |
+
+服务器维护 `current`、`phase`、`pool` 和收官剩余次数，客户端回放已确认事件并计算个人奖项。观战者只读。房间号与客户端标识适合熟人娱乐，未提供账户级身份验证。
 
 ## 掉线 / 挂机托管（自动处置，无需人管）
 
@@ -65,43 +74,6 @@ woo3an.top/ws?...      Worker → 每个房间号一个 Durable Object
 | 直接掉线（关窗口等） | 等 5 秒开始替他博 |
 | 托管中 | 每 0.4 秒一把，最多 5 把（满 5 后每轮 0.2 秒跳过） |
 | 从**第一次代博**起 2 分钟内回来 | 一切照常（本人可点主按钮取消托管） |
-| 超过 2 分钟 | 彻底断线：只点名一次、静默跳过、重连被拒、连本人也不能取消 |
-| 没有任何自由玩家（最后一人也掉线） | 状态标记为跳过阶段（**不造事件**——服务端不知道轮到谁），各端显示"本局已停止" |
+| 超过 2 分钟 | 彻底断线：只点名一次、静默跳过、重连只读观战、连本人也不能取消 |
+| 所有座位都进入托管 | 状态标记为跳过阶段（停止追加跳过事件），各端显示"本局已停止" |
 | 所有人都被移出 | 房间自动解散（DO alarm 兜底） |
-
-关键实现：`lastAct[seat]`（**只在本人操作时刷新**，代博/跳过不算）判 15 秒挂机；
-`auto[seat]={cnt,at}` 服务端状态机；`cancelled[seat]` 取消宽限；
-事件幂等**只拦同座次同类型**（取消/跳过不产生新座次，过宽会拦死重新代博）。
-
-## 常用命令
-
-以下命令在 `cf/` 下运行，使用 Node.js 24。首次运行先执行 `npm ci`。
-
-```bash
-# 本地起真实 Worker（workerd）
-npm run build && npx wrangler dev --port 8788
-
-# 部署：推到 main 由 .github/workflows/deploy.yml 自动跑下面这条，
-# 本机手动部署才需要敲（需先 npx wrangler login 授权一次）
-npm run build && npx wrangler deploy --no-bundle
-
-# 托管和协议测试（自动分配本机端口，模拟超时为 2 秒，结束时退出）
-npm test
-
-# 浏览器 e2e（本地模拟服务 + headless Chrome）
-npm start                 # 自动构建后启动服务
-# 然后访问 http://127.0.0.1:8911/dev/__e2e.html
-```
-
-## 协议
-
-客户端 → 服务端：`{t:'roll', s:座次, d:[6颗点数]}` / `{t:'start'}` / `{t:'bye'}`
-服务端 → 客户端：`{t:'room', r:房间记录}`（任何变化立即推给房间里所有人）
-加入失败（房间不存在/已开局/号被占）走 HTTP 4xx，浏览器侧表现为连接被拒。
-
-## 注意
-
-- 服务端**不跑游戏规则**（只做房间记录 + 事件追加），规则在客户端，与 CloudBase 版一致。
-  因此：无防作弊，只适合熟人局。
-- `public/index.html` 是同步产物，改游戏请改上级目录的 `src/` 再执行 `npm run build`。
-- 免费额度用尽会拒绝服务（不会产生账单），下月重置。

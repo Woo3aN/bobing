@@ -16,6 +16,11 @@ function doRoll(diceOrNull, silent, auto) {
   /* 联机回合守卫：只有轮到自己才能掷。远端事件回放走 NET_APPLY 放行；
      静默路径（rollForced/代博/自检）不拦 —— 探针要能确定性驱动当前玩家。 */
   if (state.online && !silent && !NET_APPLY && state.online.seat !== state.current) return null;
+  // v2 等待服务器确认后统一走回放，避免本地先结算一次。
+  if (state.online && !NET_APPLY && NET.serverDice()) {
+    NET.sendRoll(state.current, null, auto);
+    return null;
+  }
   var dice = diceOrNull || randomDice();
   /* 联机：这一把成为事实 → 广播事件（整条链路里唯一的"写"）。
      发送座次 = state.current（正常博时 == 自己的座次；代博时 == 掉线者的座次，服务端
@@ -264,7 +269,7 @@ function applyRoll(pIdx, dice, grade) {
     } else {
       /* 代博：只发事件（a 标记），不本地结算 —— 广播回来后所有端（含发起端）统一回放。
          首次代博时刻由服务端记 autoAt，2 分钟倒计时从这里起算 */
-      NET.sendRoll(idleSeat, randomDice(), true);
+      NET.sendRoll(idleSeat, NET.serverDice() ? null : randomDice(), true);
     }
     armIdle();
   }

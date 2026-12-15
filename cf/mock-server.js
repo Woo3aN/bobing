@@ -1,3 +1,4 @@
+const { prepare, record, frame, clearRound } = require('./src/turn.mjs');
 /* 本地测试用：与 cf/src/worker.js 语义保持一致的房间服务（仅测试，不部署）
    ⚠️ 改 worker.js 的协议/语义时必须同步这里，否则 e2e 测的不是线上行为。
    用途：headless 沙箱里浏览器无法与 wrangler dev 的 WS 在虚拟时钟下握手，
@@ -61,11 +62,11 @@ function marks(rec) {
   settleAllAutoMock(rec);                      /* 全员没自由玩家 → 标记为跳过阶段 */
   return rec;
 }
-function broadcast(code) {
+function broadcast(code, incremental = false) {
   const rec = rooms.get(code);
   if (!rec) return;
   marks(rec);
-  const msg = JSON.stringify({ t: 'room', r: rec });
+  const msg = frame(rec, incremental);
   wss.clients.forEach(c => { if (c.roomCode === code && c.readyState === 1) { try { c.send(msg); } catch (e) {} } });
 }
 function dropPlayer(ws, explicit, done) {
@@ -148,11 +149,13 @@ server.on('upgrade', (req, socket, head) => {
   if (!pid) return deny('No pid', 400);
 
   let rec = rooms.get(code);
+  if (rec && !rec.closed && rec.v === 2 && url.searchParams.get('v') !== '2')
+    return deny('Reload required', 409);
   if (op === 'create') {
     const mine = rec && rec.roster.some(p => p.id === pid);
     if (rec && !rec.closed && !mine) return deny('Room taken', 409);
     if (!rec || rec.closed) {
-      rec = { code, host: pid, started: false, closed: false, roster: [{ id: pid, name }], events: [] };
+      rec = { code, v: url.searchParams.get('v') === '2' ? 2 : 1, host: pid, started: false, closed: false, roster: [{ id: pid, name }], events: [] };
       rooms.set(code, rec);
     }
   } else {
@@ -198,9 +201,10 @@ server.on('upgrade', (req, socket, head) => {
     broadcast(code);
     ws.on('message', data => {
       let m; try { m = JSON.parse(data.toString()); } catch (e) { return; }
-      if (ws.spectator) return;            /* 观战者只读（与 Worker 同步） */
       const r = rooms.get(code);
       if (!r || r.closed) return;
+      if (!prepare(r, m, pid, ws.spectator, msg => ws.send(msg))) return;
+
       if (m.t === 'roll') {
         if (!r.started) return;
         const seat = m.s | 0;
@@ -231,11 +235,11 @@ server.on('upgrade', (req, socket, head) => {
             else st.cnt++;
           }
         }
-        r.events.push({ s: seat, d: m.d.slice(), a: m.a ? 1 : undefined });   /* a=1 代博（仅展示用） */
+        record(r, { s: seat, d: m.d.slice(), a: m.a ? 1 : undefined });   /* a=1 代博（仅展示用） */
         r.lastAct = r.lastAct || {};
         if (!m.a) r.lastAct[seat] = Date.now();   /* 与 Worker 同步：代博不算玩家活动 */
         if (!m.a && r.cancelled) delete r.cancelled[seat];   /* 本人正常掷骰 = 取消托管自然完成 */
-        broadcast(code);
+        broadcast(code, true);
       } else if (m.t === 'skip') {
         if (!r.started) return;
         marks(r);
@@ -267,7 +271,7 @@ server.on('upgrade', (req, socket, head) => {
         const last = r.events[r.events.length - 1];
         if (last && last.skip && last.s === seat) return;   /* 幂等：同一座次只跳一次 */
         if (r.events.length >= 5000) return;
-        r.events.push({ s: seat, skip: true });
+        record(r, { s: seat, skip: true });
         /* 与 Worker 同步：跳过不刷新 lastAct（是别人替他跳，不代表本人活动） */
         {   /* 与 Worker 同步：开始代博起超 2 分钟 = 彻底断线点名（kicked 标记，只发一次） */
           const OFFLINE_MS = Number(process.env.OFFLINE_MS) || 120000;
@@ -282,7 +286,7 @@ server.on('upgrade', (req, socket, head) => {
             }
           }
         }
-        broadcast(code);
+        broadcast(code, true);
       } else if (m.t === 'cancel') {
         /* 与 Worker 同步：本人取消托管 → 删代博状态，15 秒内正常博，再发呆重新托管 */
         const seat = m.s | 0;
@@ -306,7 +310,10 @@ server.on('upgrade', (req, socket, head) => {
       } else if (m.t === 'reset') {
         if (pid !== r.host) return;
         r.gen = (r.gen || 0) + 1;   /* 世代号：客户端据此识别"新一局"（与 Worker 一致） */
-        r.events = []; r.auto = {}; r.cancelled = {}; r.kickNotified = {}; r.lastAct = r.roster.map(() => Date.now());
+        for (const c of wss.clients) if (c.roomCode === code) c.spectator = false;
+        r.events = [];
+        clearRound(r);
+        r.auto = {}; r.cancelled = {}; r.kickNotified = {}; r.lastAct = r.roster.map(() => Date.now());
         if (goneTimers.has(code)) { clearTimeout(goneTimers.get(code)); goneTimers.delete(code); }
         r.left = null; r.started = false; broadcast(code);
       } else if (m.t === 'bye') {

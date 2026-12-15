@@ -124,9 +124,9 @@ function newGame(cfg) {
   gameAborted = false;               /* 新的一局：允许正常收尾 */
   /* 配额：优先用本局传来的，其次用设置页当前的，最后回落默认 */
   if (cfg.quotas) setQuota(cfg.quotas);
-  var quotaSnap = Object.assign({}, QUOTA);
+  var quotaSnap = Object.assign({}, cfg.roomQuotas || QUOTA);
   var pool0 = {};
-  for (var qi = 0; qi < NONZY_KEYS.length; qi++) pool0[NONZY_KEYS[qi]] = QUOTA[NONZY_KEYS[qi]];
+  for (var qi = 0; qi < NONZY_KEYS.length; qi++) pool0[NONZY_KEYS[qi]] = quotaSnap[NONZY_KEYS[qi]];
   var players = (cfg.players || []).map(function (p, i) {
     return {
       id: i, name: p.name || ('玩家' + (i + 1)), av: p.av || AVATARS[i % AVATARS.length],
