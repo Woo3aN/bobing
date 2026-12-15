@@ -1244,7 +1244,8 @@
       var posOk = false;
       if (mt) {
         var nv = mt[1].split(',').map(function (t) { return parseFloat(t); });
-        posOk = Math.abs(nv[0] - de.x) <= 0.05 && Math.abs(nv[1] - de.y) <= 0.05;
+        // 与骰子渲染器相同，先量化为一位小数。24.8 - 24.75 会略大于 0.05。
+        posOk = nv[0] === Number(de.x.toFixed(1)) && nv[1] === Number(de.y.toFixed(1));
       }
       if (!posOk) snapBad.push('第' + (si + 1) + '颗位置没写回：' + wt);
     }

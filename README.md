@@ -98,4 +98,4 @@ npm --prefix cf start
 
 浏览器测试可用环境变量 `CHROME` 指定浏览器可执行文件。运行本地服务后还可打开 [双端联机测试](http://127.0.0.1:8911/dev/__e2e.html)。音频恢复专项测试见 [脚本说明](tools/audio-recovery-check.js)。
 
-[GitHub Actions](.github/workflows/check.yml) 在分支推送和 PR 时执行回归。合入 `main` 后，GitHub Pages 和 Cloudflare 各自先验证再发布，Cloudflare 仅在相关文件变化时触发。自建服务需替换域名、账号和客户端地址，并配置 `CLOUDFLARE_API_TOKEN`。详见 [部署与协议](cf/README.md) 和 [历史成本估算](docs/operations.md)。
+[GitHub Actions](.github/workflows/check.yml) 在分支推送和 PR 时执行回归。合入 `main` 后，GitHub Pages 和 Cloudflare 各自先验证再发布，Cloudflare 仅在相关文件变化时触发。自建服务需替换域名、账号和客户端地址，并配置 `CLOUDFLARE_API_TOKEN`。详见 [部署与协议](cf/README.md) 和 [运行成本与容量](docs/operations.md)。

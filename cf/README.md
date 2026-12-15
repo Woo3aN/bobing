@@ -1,6 +1,6 @@
 # 博饼房间服务
 
-Cloudflare Worker 处理页面和 WebSocket，Durable Object 按房间号保存记录。每次写入仍持久化完整记录，增量优化只影响网络推送。参见 [历史成本估算](../docs/operations.md)。
+Cloudflare Worker 处理页面和 WebSocket，Durable Object 按房间号保存记录。每次写入仍持久化完整记录，增量优化只影响网络推送。参见 [运行成本与容量](../docs/operations.md)。
 
 ## 架构
 

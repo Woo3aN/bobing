@@ -53,7 +53,7 @@ var NET = (function () {
 
   /* ---------- 传输层 A2：WebSocket 房间服务（Cloudflare Worker + Durable Object） ----------
      一个房间号 = 一个 Durable Object；WebSocket 常驻推送，**不需要轮询**（CloudBase 版是
-     1.2s 轮询，受免费额度约束；这里是推送，一局约 50 个请求当量，等于无限）。
+     1.2s 轮询；新版按事件推送，额度见 docs/operations.md）。
      地址：NET_WS_URL 优先（跨站指向自建服务）；留空 = 同源 /ws。
      协议：连上即收 {t:'room', r:房间记录}；新版上行 {t:'roll',s,gen,turn} / {t:'start'} / {t:'bye'}。
      房间记录 shape 与 Local/TCB 完全一致 → onRoom(r) 回放逻辑零改动。 */
@@ -86,7 +86,7 @@ var NET = (function () {
       var effTo = tov ? parseInt(tov[1], 10) : (timeoutMs || 8000);
       try { s = new WebSocket(self.ep(code, op, name)); } catch (e) { cb('房间服务地址无效'); return; }
       self.sock = s; self.wantClose = false;
-      /* 保活：服务器用 WebSocket Auto-Response 直接回 pong（不唤醒 DO、不计费）。
+      /* 保活：服务器用 WebSocket Auto-Response 直接回 pong（不唤醒 DO、不增加活跃时长）。
          移动网络会掐掉长时间空闲的 TCP，进大厅等人时最容易中招。 */
       if (self.pingTimer) clearInterval(self.pingTimer);
       self.pingTimer = setInterval(function () {
@@ -570,7 +570,7 @@ var NET = (function () {
   function pick() {
     /* 探针必须确定性（同步 tick 驱动，不碰网络）；file:// 的 null 源被网关 CORS
        硬拦（实测 403），走 TCB 只会白等几秒再回退 —— 两处都直接短路进同机演示。
-       其余情况优先自建 WS 房间服务（推送、无限额度）；CloudBase 托管域名上用它自己
+       其余情况优先自建 WS 房间服务（推送，按账户配额计量）；CloudBase 托管域名上用它自己
        的数据库（同源白名单天然放行），WS 作为兜底链的下级。 */
     if (location.search.indexOf('selftest') >= 0) return Local;
     if (location.protocol === 'file:') return Local;
