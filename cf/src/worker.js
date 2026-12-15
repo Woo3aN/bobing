@@ -78,10 +78,11 @@ export class RoomDO {
   settleAllAuto() {
     const r = this.rec;
     if (!r || r.closed || !r.roster || !r.roster.length) return false;
+    /* 先检查全部座位，避免提前改动排在自由玩家前面的托管次数。 */
+    if (!r.auto || !r.roster.every((_, i) => r.auto[i])) return false;
     let changed = false;
     for (let i = 0; i < r.roster.length; i++) {
-      const a = r.auto && r.auto[i];
-      if (!a) return false;                     /* 还有自由玩家 → 不动（他端会正常推进） */
+      const a = r.auto[i];
       if (a.cnt < 5) { a.cnt = 5; changed = true; }
     }
     return changed;
@@ -321,6 +322,7 @@ export class RoomDO {
          ⚠️ 幂等：两个好心人同时点「跳过这一把」是完全正常的时序（一个座次只能跳一次）。
          没有这道去重，第二条重复事件会让所有人回放到"座次对不上"→ 整局被判失步。 */
       if (!this.rec.started) return;
+      const OFFLINE_MS = Number(this.env && this.env.OFFLINE_MS) || 120000;
       const seat = m.s | 0;
       this.markOffline();
       if (seat < 0 || seat >= this.rec.roster.length) return;
@@ -357,7 +359,6 @@ export class RoomDO {
       /* 彻底断线点名：开始代博起超 2 分钟（用户 2026-09-18 定）→ left 带 kicked，
          其他人看到「XX 掉线太久，已被移出本局」；此后该座次的重连/认领一律被拒。 */
       {
-        const OFFLINE_MS = Number(this.env && this.env.OFFLINE_MS) || 120000;
         const goneT0 = this.goneAt(seat);
         if (goneT0 && Date.now() - goneT0 >= OFFLINE_MS) {
           /* ⚠️ 只点名一次：之后每轮跳过都静默（用户 2026-09-19 定——重复刷"已被移出本局"很丑） */

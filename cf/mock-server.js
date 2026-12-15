@@ -42,10 +42,11 @@ function armAllGoneCheck(rec, delayMs) {
 /* 与 Worker 的 settleAllAuto 对齐：全员托管 → 托管计数补到 5（跳过阶段），只改状态不造事件 */
 function settleAllAutoMock(rec) {
   if (!rec || rec.closed || !rec.roster || !rec.roster.length) return false;
+  /* 先检查全部座位，避免提前改动排在自由玩家前面的托管次数。 */
+  if (!rec.auto || !rec.roster.every((_, i) => rec.auto[i])) return false;
   let changed = false;
   for (let i = 0; i < rec.roster.length; i++) {
-    const a = rec.auto && rec.auto[i];
-    if (!a) return false;
+    const a = rec.auto[i];
     if (a.cnt < 5) { a.cnt = 5; changed = true; }
   }
   return changed;
