@@ -2,11 +2,15 @@
 
 版本按发布日期倒序排列，格式为 `vYYYY.MM.DD`，同日后续版本追加 `b`、`c` 等后缀。参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。只有游戏页面变化时才更新联机面板的 `NET_BUILD`。
 
-最新发布 [v2026.12.15c](https://github.com/Woo3aN/bobing/commit/272a663)，线上游戏构建号 `v2026.10.04`。
+最新发布 [v2026.12.15d](https://github.com/Woo3aN/bobing/compare/272a663...54a8ec6)，游戏构建号 `v2026.12.15d`。
 
 ## 未发布
 
-> 预览构建 `v2026.12.15d`，尚未合入主分支。
+暂无。
+
+## v2026.12.15d · 服务器掷骰与房间增量同步
+
+> 游戏构建号 `NET_BUILD` 从 `v2026.10.04` 升至 `v2026.12.15d`。
 
 ### 新增
 
