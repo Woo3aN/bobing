@@ -1,0 +1,539 @@
+/* ============================================================
+   ⓪ 夜间模式刹车（务必留在样式表最前面）
+   ------------------------------------------------------------
+   与 <head> 里的 color-scheme meta 是同一件事的两道保险：
+   meta 负责「页面级声明」，这里负责「样式级声明」——
+   有的内核只认 meta，有的只认 CSS，两道都写才盖得住。
+   注意 only light 不是「浅色主题」的意思，它说的是
+   「本页只按浅色规则渲染，请勿自动反色」；本页仍是暗色设计。
+   ============================================================ */
+:root{color-scheme:only light}
+html{color-scheme:only light}
+/* ============================================================
+   ① 主题变量
+   ============================================================ */
+:root{
+  /* 一个红、一个白（照用户给的实物参考图）：
+     碗的红 == 骰子红四点的红 == --red；碗内高光的白 == 骰子的白 == --die-white */
+  --red:#d92b20; --red-d:#8b0f16; --red-l:#ff6a52;
+  --die-white:#fffdf6; --die-white-d:#efe2ca;
+  --gold:#e8b84b; --gold-l:#ffe6a3;
+  --ink:#2a0a0c; --paper:#fff8ee; --muted:rgba(255,248,238,.62);
+  --panel:rgba(58,10,14,.72); --panel-b:rgba(232,184,75,.28);
+  --ok:#7ed957; --warn:#ffcf5c;
+  --die:40px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* 仓库入口：只留图标本身（无圆环/无底色），盒子与旁边按钮同高，图标放大到原来圆环的大小 */
+/* 音效按钮：桌面显示文字，手机端只显示喇叭图标（把这一行的空间让给仓库图标）
+   开 = 喇叭 + 声波（金色）；关 = 喇叭 + 斜杠（变暗） */
+#btn-sound{display:inline-flex;align-items:center;gap:5px}
+#btn-sound .ico{display:none;width:17px;height:17px}
+#btn-sound .ico .slash{display:none}
+#btn-sound:not(.on) .ico .wave{display:none}
+#btn-sound:not(.on) .ico .slash{display:block}
+a.tbtn.gh{display:inline-flex;align-items:center;justify-content:center;
+  width:31px;height:31px;padding:0;border:0;background:none;border-radius:0;
+  color:var(--paper);opacity:.85;text-decoration:none;flex:0 0 auto;
+  transition:opacity .18s,color .18s}
+a.tbtn.gh svg{display:block;width:30px;height:30px}
+a.tbtn.gh:hover,a.tbtn.gh:focus-visible{opacity:1;color:var(--gold-l);background:none;border:0}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB","Noto Sans SC",system-ui,-apple-system,sans-serif;
+  color:var(--paper);
+  background:
+    radial-gradient(1100px 620px at 50% -12%, #7d141d 0%, rgba(125,20,29,0) 62%),
+    radial-gradient(760px 520px at 6% 104%, #5a0d13 0%, rgba(90,13,19,0) 58%),
+    radial-gradient(620px 420px at 96% 8%, #4a2a05 0%, rgba(74,42,5,0) 55%),
+    linear-gradient(180deg,#1b0508 0%,#250709 46%,#130306 100%);
+  background-attachment:fixed;
+  overflow-x:hidden;
+}
+h1,h2,h3{margin:0;font-weight:700}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+/* ============================================================
+   ② 骨架 / 顶栏
+   ============================================================ */
+#app{max-width:1180px;margin:0 auto;padding:12px 12px 26px}
+.topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.moon{width:44px;height:44px;border-radius:50%;flex:0 0 auto;
+  background:radial-gradient(circle at 34% 30%,#fffbe4,#f6dc94 56%,#d6ab52);
+  box-shadow:0 0 22px 5px rgba(246,220,148,.42),inset -6px -6px 12px rgba(120,80,20,.18);}
+.brand{display:flex;flex-direction:column;line-height:1.25}
+.brand b{font-size:19px;letter-spacing:2px}
+.brand span{font-size:11.5px;color:var(--muted);letter-spacing:.6px}
+.topbar .spacer{flex:1 1 auto}
+.tbtn{font-size:12.5px;padding:7px 12px;border-radius:999px;border:1px solid var(--panel-b);
+  background:rgba(255,255,255,.05);color:var(--paper);transition:.18s;white-space:nowrap}
+.tbtn:hover{background:rgba(232,184,75,.16);border-color:var(--gold)}
+.tbtn.on{background:rgba(232,184,75,.22);border-color:var(--gold);color:var(--gold-l)}
+
+/* 阶段横幅 */
+.phasebar{display:grid;grid-template-columns:1fr auto;grid-template-areas:"who act" "meta ." "au au";gap:6px 10px;align-items:start;
+  background:var(--panel);border:1px solid var(--panel-b);border-radius:14px;
+  padding:9px 13px;margin-bottom:12px;backdrop-filter:blur(6px)}
+.phasebar .who{font-size:14.5px;font-weight:700}
+.phasebar .who em{color:var(--gold-l);font-style:normal;font-size:16px;
+  padding:0 4px;text-shadow:0 0 12px rgba(232,184,75,.6)}
+.phasebar .meta{font-size:12px;color:var(--muted)}
+/* 三行栅格：左列 who（第一行）+ 胶囊组（第二行），右列整列放「重开一局」。
+   为什么不用 flex-wrap：谁一换行，按钮就被挤到下一行 → 横条高度从 1 行变 2 行，
+   版面整体上推/下移，看着就是「重开一局按钮在上下跳」。栅格把行数钉死。
+   另外 who / 胶囊都禁止内部断行（孤儿换行也是同一类跳动源）。 */
+.phasebar .meta2{grid-area:meta;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.phasebar .who{grid-area:who;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phasebar .pill{white-space:nowrap}
+.phasebar .phase-act{grid-area:act;align-self:start;padding-right:6px}
+.phasebar .phase-act .tbtn{white-space:nowrap}
+/* 自动模式：状态栏第三行整行。左＝启停，右＝三档速度。
+   为什么单独占一行：三段速度是个分段控件，跟胶囊挤在第二行在 320px 上会溢出。 */
+.phasebar .auto-act{grid-area:au;display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;row-gap:5px;
+  gap:8px;min-width:0;padding-right:6px;padding-top:6px;border-top:1px dashed var(--panel-b)}
+.phasebar .auto-act .auto-btns{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.phasebar .auto-act .tbtn{white-space:nowrap}
+.phasebar .auto-act .tbtn.running{border-color:var(--gold);background:rgba(232,184,75,.22);color:var(--gold-l)}
+.phasebar .auto-speed{display:flex;flex:0 0 auto;border:1px solid var(--panel-b);border-radius:999px;overflow:hidden}
+.phasebar .auto-speed .sp{font:inherit;font-size:11.5px;padding:3px 10px;border:0;cursor:pointer;
+  background:transparent;color:var(--muted);line-height:1.5}
+.phasebar .auto-speed .sp + .sp{border-left:1px solid var(--panel-b)}
+.phasebar .auto-speed .sp.on{background:rgba(232,184,75,.24);color:var(--gold-l);font-weight:800}
+.phasebar .pill{font-size:11.5px;padding:3px 9px;border-radius:999px;
+  background:rgba(255,255,255,.08);border:1px solid var(--panel-b)}
+.phasebar .pill.hot{background:rgba(207,32,39,.4);border-color:var(--red-l);color:#ffdede}
+
+/* ============================================================
+   ③ 布局
+   ============================================================ */
+.layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(330px,.9fr);gap:14px;align-items:start}
+.col-right{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--panel-b);border-radius:16px;
+  padding:12px;backdrop-filter:blur(6px)}
+.card > h3{font-size:13px;letter-spacing:1.4px;color:var(--gold-l);margin-bottom:9px;
+  display:flex;align-items:center;gap:8px}
+.card > h3::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--panel-b),transparent)}
+
+/* ============================================================
+   ④ 红色大碗 + 3D 骰子
+   ============================================================ */
+.stage{display:flex;flex-direction:column;gap:10px}
+/* 完整碗型（照 R.jpg 建的模）：碗口椭圆 + 外壁 + 圈足，整只碗用一只内联 SVG 画。
+   SVG viewBox = 1000×840，下面所有 HTML 层的百分比都直接由 viewBox 坐标换算，保证严格对齐。
+   比例取自照片：碗口高/宽 ≈ 0.49（抬高视角后取 0.55）、碗口下方碗身 ≈ 0.22 碗宽、整碗高 ≈ 0.76 碗宽。 */
+.bowl-wrap{position:relative;width:100%;aspect-ratio:1000/1040;max-width:560px;margin:0 auto;
+  perspective:1200px;perspective-origin:50% 36%}
+/* 碗在桌上的落影（紧贴碗底，别让碗看着悬空） */
+.bowl-wrap::after{content:none;position:absolute;left:16%;right:16%;bottom:0;height:6%;z-index:0;
+  border-radius:50%;
+  background:radial-gradient(closest-side,rgba(0,0,0,.62),rgba(0,0,0,0));pointer-events:none}
+.bowl-svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible;z-index:1}
+/* 骰子落区：宽 = 碗底椭圆外接矩形的宽（左右对齐碗底），高故意取【正方形】。
+   ⚠️ 别把高也写成碗底外接矩形的高：骰子平面自己还要 rotateX(18°) 压缩一次，
+   布局高若已等于碗底的投影高（= 宽×cos18°）就会被压缩两次，
+   视觉高只剩碗底的 95.1%（实测）—— 骰子的竖直散布比碗底短一截。
+   取正方形（边长 = 宽）后只压缩一次，正好等于碗底椭圆的投影高。
+   中心仍与碗底同心（断言查同心 + 尺寸 + 压缩后的高度）。 */
+.bowl-inner{position:absolute;left:18.19%;right:18.19%;top:24.65%;bottom:14.17%;z-index:3}
+/* 骰子落区平面：倾角 18°（用户要的"原版角度"——数值面几乎正对镜头，最好认）。
+   ⚠️ 碗口椭圆比例必须 = cos(这个倾角) = 0.9511，这才是"碗和骰子同一个视角"。
+   换算：碗口比例 = sin(相机仰角)，平面压缩系数 = cos(倾角)，相等要求 倾角 = 90° − 仰角。
+   所以 18° 的骰子配的是仰角 72° 的碗 —— 碗口接近正圆、外壁只剩一条月牙，
+   这是"同角度"的必然结果，不是取舍失误。 */
+.dice-field{position:absolute;inset:0;perspective:1500px;transform-style:preserve-3d;
+  transform:rotateX(18deg);
+  transform-origin:50% 50%}
+.die-wrap{position:absolute;left:50%;top:50%;width:var(--die);height:var(--die);margin:0;
+  transform-style:preserve-3d;will-change:transform}   /* 位置与旋转都交给 WAAPI，不再用 CSS transition */
+/* 接触阴影：投在碗底平面上（骰子整体被抬高半个边长坐在碗底，影子要落回平面） */
+.die-wrap::before{content:"";position:absolute;left:50%;top:99%;width:84%;height:8%;
+  transform:translate(-50%,-50%) translateZ(calc(var(--die) / -2));
+  border-radius:50%;
+  /* 偏暖的暗红而不是纯黑：碗底是红釉，纯黑影子会把骰子衬得发脏 */
+  background:radial-gradient(closest-side,rgba(74,8,4,.30),rgba(74,8,4,0));pointer-events:none}
+.cube{position:absolute;inset:0;transform-style:preserve-3d}
+/* 骰面：一条发丝边收边 + 极轻的上下过渡，不做厚重内框。
+   ⚠️ 这里曾经有一条 `inset 0 0 0 3px rgba(255,252,240,.5)` 的白色内框。
+   立方体里总有 1~2 个面几乎侧对镜头（被压成几像素高），
+   那条 3px 内框的上下两条边在那种面上会叠在一起，渲染成一道道的横条纹 ——
+   看起来就是"边缘有锯齿、不精细"。收成 1px 后条纹消失，边缘干净了。 */
+.face{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);
+  grid-template-rows:repeat(3,1fr);padding:13%;border-radius:17%;
+  background:
+    radial-gradient(58% 40% at 30% 15%, rgba(255,255,255,.62) 0%, rgba(255,255,255,0) 70%),
+    radial-gradient(40% 32% at 79% 85%, rgba(150,110,50,.07) 0%, rgba(150,110,50,0) 72%),
+    /* 这条从亮到暗必须【单调】。曾经末段用的是 --die-white-d(#efe2ca)，
+       比它前一档的 #ece2cb 还亮 → 渐变在 80% 处最暗、到角上又亮回来，
+       面上就没有"越靠下越暗"的体积感，看着发平。 */
+    linear-gradient(150deg,#fffefb 0%,#fdf9ef 42%,#f6efdd 76%,#eee3c9 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(120,80,30,.18),
+    inset 0 -3px 5px rgba(130,92,40,.13),
+    inset 0 2px 2px rgba(255,255,255,.88);
+  backface-visibility:visible}
+.cell{display:grid;place-items:center;width:100%;height:100%}
+/* 点数：真内凹 —— 坑口一圈细暗边、坑内有阴影、坑底一点反光 */
+.pip{display:block;width:73%;height:73%;border-radius:50%;
+  background:radial-gradient(circle at 38% 32%,#5a4234 0%,#2c1810 56%,#160b05 100%);
+  box-shadow:
+    0 0 0 1px rgba(120,80,30,.28),
+    inset 0 1.5px 2px rgba(0,0,0,.60),
+    inset 0 -1px 1px rgba(255,255,255,.22)}
+.pip.red{background:radial-gradient(circle at 38% 32%,#ffa8a8 0%,#e03028 46%,#9c1114 100%);
+  box-shadow:
+    0 0 0 1px rgba(140,20,20,.35),
+    inset 0 1.5px 2px rgba(70,0,0,.55),
+    inset 0 -1px 1px rgba(255,255,255,.26)}
+
+/* ------------------------------------------------------------
+   ⓪-b 自动深色兜底（第二道保险）
+   ------------------------------------------------------------
+   适用对象：不认 `color-scheme:only light`、但会读
+   `prefers-color-scheme` 的旧内核 / 部分国产浏览器「智能深色」。
+   这里把最容易被反色弄坏的三处配色（页面底色、骰面、点数）
+   按设计原值再钉一遍 —— 只是重述，不改任何设计意图。
+
+   ⚠️ 用 background-image 而不是 background 简写：
+   简写会把 body 的 background-attachment:fixed 一并重置。
+
+   ⚠️ 骰面用的是写死的 hex 渐变（不是变量），所以必须整个重写：
+   改骰子配色时，这里要和上面的 .face / .pip 同步改。
+   ------------------------------------------------------------ */
+@media (prefers-color-scheme:dark){
+  :root,html,body{color-scheme:only light}
+  /* 页面底色：保持深红釉 */
+  body{color:var(--paper);
+    background-image:
+      radial-gradient(1100px 620px at 50% -12%, #7d141d 0%, rgba(125,20,29,0) 62%),
+      radial-gradient(760px 520px at 6% 104%, #5a0d13 0%, rgba(90,13,19,0) 58%),
+      radial-gradient(620px 420px at 96% 8%, #4a2a05 0%, rgba(74,42,5,0) 55%),
+      linear-gradient(180deg,#1b0508 0%,#250709 46%,#130306 100%)}
+  /* 骰面：保持象牙白（否则夜间被反成黑骰子，就是这次要修的那个 bug） */
+  .face{background-image:
+    radial-gradient(58% 40% at 30% 15%, rgba(255,255,255,.62) 0%, rgba(255,255,255,0) 70%),
+    radial-gradient(40% 32% at 79% 85%, rgba(150,110,50,.07) 0%, rgba(150,110,50,0) 72%),
+    linear-gradient(150deg,#fffefb 0%,#fdf9ef 42%,#f6efdd 76%,#eee3c9 100%)}
+  /* 点数：黑点为深褐、红四点为正红，两者都不能被反色 */
+  .pip{background-image:radial-gradient(circle at 38% 32%,#5a4234 0%,#2c1810 56%,#160b05 100%)}
+  .pip.red{background-image:radial-gradient(circle at 38% 32%,#ffa8a8 0%,#e03028 46%,#9c1114 100%)}
+}
+
+/* 结果条 */
+.result{margin:0 auto;width:100%;max-width:560px;min-height:66px;
+  border-radius:14px;border:1px dashed var(--panel-b);background:rgba(0,0,0,.22);
+  display:flex;align-items:center;gap:12px;padding:10px 14px;transition:.25s}
+.result .rname{font-size:17px;font-weight:700;letter-spacing:1px}
+.result .rdesc{font-size:12.5px;color:var(--muted);line-height:1.5}
+.result .rdice{font-size:12px;color:var(--gold-l);letter-spacing:2px}
+.result.hit{border-style:solid;border-color:var(--gold);background:rgba(232,184,75,.13);
+  box-shadow:0 0 22px rgba(232,184,75,.22) inset}
+.result.zy{border-color:#ff5a5a;background:radial-gradient(120% 140% at 50% 0%,rgba(255,90,90,.34),rgba(120,10,16,.5));
+  box-shadow:0 0 30px rgba(255,80,80,.34) inset}
+.result.miss{border-color:rgba(255,255,255,.14)}
+
+/* 博一次按钮 */
+.rollbar{display:flex;justify-content:center;gap:10px;align-items:center;flex-wrap:wrap}
+.btn-roll{position:relative;font-size:17px;font-weight:800;letter-spacing:3px;
+  padding:13px 40px;border-radius:999px;color:#40080c;
+  background:linear-gradient(160deg,#ffe9b0,#e8b84b 42%,#b9862a);
+  box-shadow:0 8px 0 #7d0f14, 0 12px 26px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.8);
+  transition:transform .1s, box-shadow .1s, filter .2s}
+.btn-roll:active{transform:translateY(5px);box-shadow:0 3px 0 #7d0f14,0 6px 14px rgba(0,0,0,.5)}
+.btn-roll[disabled]{filter:grayscale(.6) brightness(.8);cursor:not-allowed}
+/* 通用禁用态：别的按钮（大厅的「开始游戏」、联机面板）也会被禁用，
+   没有这行的话禁用只是"点不动"，看起来和能点一模一样 */
+button[disabled]{filter:grayscale(.6) brightness(.85);cursor:not-allowed}
+.btn-ghost{font-size:13px;padding:10px 16px;border-radius:999px;border:1px solid var(--panel-b);
+  background:rgba(255,255,255,.06)}
+.btn-ghost:hover{border-color:var(--gold)}
+
+/* ============================================================
+   ⑤ 玩家 / 奖池 / 日志
+   ============================================================ */
+.players{display:flex;flex-direction:column;gap:8px}
+.pcard{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:13px;
+  border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.045);transition:.2s}
+.pcard.active{border-color:var(--gold);background:rgba(232,184,75,.14);
+  box-shadow:0 0 0 1px rgba(232,184,75,.35),0 6px 18px rgba(0,0,0,.35)}
+.pcard .pav{width:34px;height:34px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;
+  font-size:19px;background:radial-gradient(circle at 35% 30%,#5c1116,#2c0507);
+  border:1px solid var(--panel-b)}
+.pcard .pinfo{flex:1 1 auto;min-width:0}
+.pcard .pname{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+.pcard .pname .badge{font-size:10px;padding:1px 6px;border-radius:999px;
+  background:linear-gradient(160deg,#ffe9b0,#e8b84b);color:#4a1206;font-weight:800}
+.pcard .pdetail{font-size:11px;color:var(--muted);margin-top:3px;
+  display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.pcard .pdetail .pempty{opacity:.6}
+.pchip{font-size:10.5px;line-height:1.5;padding:1px 6px;border-radius:999px;
+  background:rgba(232,184,75,.14);border:1px solid rgba(232,184,75,.30);color:var(--gold-l);
+  white-space:nowrap;font-variant-numeric:tabular-nums}
+.pchip.zy{background:linear-gradient(160deg,#ffe9b0,#e8b84b);color:#4a1206;border-color:transparent;font-weight:800}
+.pcard .ptotal{font-size:19px;font-weight:800;color:var(--gold-l);flex:0 0 auto;text-align:right;line-height:1}
+.pcard .ptotal small{display:block;font-size:10px;color:var(--muted);font-weight:400}
+
+.pool{display:flex;flex-direction:column;gap:6px}
+.prow{display:grid;grid-template-columns:44px 1fr 46px 46px;align-items:center;gap:7px;font-size:12.5px}
+.prow .pd{text-align:right;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.prow.empty .pd{color:rgba(255,248,238,.3)}
+.prow .pn{color:var(--gold-l)}
+.prow .pb{height:8px;border-radius:99px;background:rgba(0,0,0,.34);overflow:hidden}
+.prow .pb i{display:block;height:100%;border-radius:99px;
+  background:linear-gradient(90deg,var(--gold),var(--red-l));transition:width .35s}
+.prow .pc{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.prow.empty .pn,.prow.empty .pc{color:rgba(255,248,238,.34)}
+.prow.zy{grid-template-columns:44px 1fr;padding:4px 0 7px;border-bottom:1px dashed rgba(255,255,255,.1);
+  margin-bottom:4px}
+.prow.zy .pc2{font-size:12px;text-align:right;color:var(--gold-l);font-weight:700}
+.prow.zy .pc2.none{color:rgba(255,248,238,.4);font-weight:400}
+
+.log{max-height:230px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;
+  padding-right:4px;scrollbar-width:thin}
+.log::-webkit-scrollbar{width:6px}
+.log::-webkit-scrollbar-thumb{background:rgba(232,184,75,.35);border-radius:9px}
+.lrow{font-size:12px;line-height:1.5;padding:6px 9px;border-radius:9px;
+  background:rgba(0,0,0,.22);border-left:3px solid rgba(255,255,255,.16)}
+.lrow b{color:var(--gold-l)}
+.lrow .tag{font-size:10px;padding:1px 6px;border-radius:99px;margin-left:6px;
+  background:rgba(255,255,255,.12)}
+.lrow.g-zy{border-left-color:#ff5a5a;background:rgba(180,20,26,.3)}
+.lrow.g-zy .tag{background:#ff5a5a;color:#3b0206;font-weight:800}
+.lrow.g-hit{border-left-color:var(--gold)}
+.lrow.g-hit .tag{background:rgba(232,184,75,.9);color:#3b2402;font-weight:700}
+.lrow.g-miss{border-left-color:rgba(255,255,255,.2);opacity:.72}
+.lrow .dice{color:var(--muted)}
+.empty-tip{font-size:12px;color:var(--muted);text-align:center;padding:12px 0}
+
+/* ============================================================
+   ⑥ 设置页 / 弹层
+   ============================================================ */
+.setupwrap{max-width:620px;margin:0 auto}
+.setup-note{font-size:12.5px;color:var(--muted);line-height:1.7;margin:10px 0 14px}
+.prow-setup{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.prow-setup .av{width:40px;height:40px;flex:0 0 auto;border-radius:50%;font-size:21px;
+  display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#5c1116,#2c0507);
+  border:1px solid var(--panel-b)}
+.prow-setup input{flex:1 1 auto;min-width:0;font-size:14px;padding:10px 12px;border-radius:11px;
+  border:1px solid var(--panel-b);background:rgba(0,0,0,.28);color:var(--paper);font-family:inherit}
+.prow-setup input:focus{outline:none;border-color:var(--gold)}
+.prow-setup .del{width:34px;height:34px;border-radius:50%;font-size:17px;color:#ffb3b3;
+  border:1px solid rgba(255,120,120,.35);background:rgba(255,0,0,.1)}
+.setup-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.setup-h4{font-size:13px;margin:16px 0 8px;color:var(--gold-l);letter-spacing:1px}
+.setup-h4 small{font-weight:400;color:var(--muted);font-size:11px;margin-left:6px;letter-spacing:0}
+/* 奖项数量：5 个非状元等级（状元固定 1 份） */
+.quotaset{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.qrow{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.045)}
+.qrow .qn{font-size:12px;color:var(--gold-l);flex:1 1 auto;white-space:nowrap}
+.qrow input{width:48px;text-align:center;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;
+  background:rgba(0,0,0,.32);border:1px solid var(--panel-b);border-radius:8px;color:var(--paper);padding:3px 4px}
+.qrow input:focus{outline:none;border-color:var(--gold)}
+/* 本局掷骰分布 */
+.stat-note{font-size:11px;color:var(--muted);line-height:1.7;margin-top:10px}
+.rules-note{font-size:11.5px;color:var(--muted);line-height:1.75;margin:10px 0 2px}
+.stable{display:flex;flex-direction:column;gap:4px}
+.srow{display:grid;grid-template-columns:1fr 58px 68px 68px 64px;gap:8px;align-items:center;
+  font-size:11.5px;padding:6px 9px;border-radius:9px;background:rgba(0,0,0,.22);
+  font-variant-numeric:tabular-nums}
+.srow.head{background:transparent;color:var(--muted);font-size:10.5px;padding:0 9px 2px}
+.srow .sn{color:var(--gold-l);font-weight:700}
+.srow.top .sn{color:#ff9a92}
+.srow .sn em{font-style:normal;font-weight:400;color:var(--muted);font-size:10px;margin-left:5px}
+.srow .sn .sbar{display:block;height:4px;border-radius:9px;background:rgba(0,0,0,.36);overflow:hidden;margin-top:4px}
+.srow .sn .sbar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--gold),var(--red-l))}
+.srow .sc,.srow .sp,.srow .st,.srow .sd{text-align:right}
+.srow .sp{font-weight:700}
+.srow .st,.srow .sd{color:var(--muted)}
+.srow .st em{display:block;font-style:normal;font-size:9px;color:rgba(255,248,238,.42);line-height:1.3}
+.srow .sd.more{color:var(--warn)}
+.srow .sd.less{color:var(--ok)}
+.pdist{display:flex;flex-direction:column;gap:4px}
+.pdist .drow{display:grid;grid-template-columns:96px 1fr 44px 62px 58px;gap:8px;align-items:center;
+  font-size:11.5px;padding:3px 2px}
+.pdist .drow .dn{color:var(--gold-l);font-weight:700}
+.pdist .drow .db{height:6px;border-radius:99px;background:rgba(0,0,0,.34);overflow:hidden}
+.pdist .drow .db i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--gold),var(--red-l))}
+.pdist .drow .dc,.pdist .drow .dp{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.pdist .drow .dt{text-align:right;font-variant-numeric:tabular-nums;color:rgba(255,248,238,.45)}
+.btn-primary{font-size:15px;font-weight:800;letter-spacing:2px;padding:12px 30px;border-radius:999px;
+  color:#40080c;background:linear-gradient(160deg,#ffe9b0,#e8b84b 45%,#c08f2c);
+  box-shadow:0 6px 0 #7d0f14,0 10px 20px rgba(0,0,0,.45)}
+.btn-primary:active{transform:translateY(4px);box-shadow:0 2px 0 #7d0f14}
+.chipset{display:flex;gap:6px;flex-wrap:wrap}
+.chipset .chip{font-size:12.5px;padding:7px 14px;border-radius:999px;border:1px solid var(--panel-b);
+  background:rgba(255,255,255,.05)}
+.chipset .chip.on{background:rgba(232,184,75,.22);border-color:var(--gold);color:var(--gold-l);font-weight:700}
+
+.modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+  padding:16px;background:rgba(10,2,3,.72);backdrop-filter:blur(4px)}
+.modal.show{display:flex}
+.sheet{width:100%;max-width:660px;max-height:86vh;overflow-y:auto;border-radius:18px;padding:16px;
+  background:linear-gradient(180deg,#3a0a0e,#260609);border:1px solid var(--panel-b);
+  box-shadow:0 30px 70px rgba(0,0,0,.65)}
+/* 弹层标题：粘在滚动容器顶部。
+   .sheet 是滚动容器（max-height:86vh + overflow-y:auto），标题原本在滚动区内部，
+   内容一滚「×」就跟着滚上去（用户 2026-09-23 反馈）。改成 sticky 后标题常驻顶部：
+   · top 取负值抵消 .sheet 的 padding:16px，否则会留一条缝让内容透出来
+   · 必须给背景色，否则滚动内容会从标题下面露出来
+   · 负 margin 让标题背景撑满整宽（不受 padding 限制），圆角与 .sheet 顶部对齐 */
+.sheet h2{font-size:17px;letter-spacing:1.4px;color:var(--gold-l);display:flex;align-items:center;gap:10px;
+  position:sticky;top:-16px;z-index:2;margin:-16px -16px 10px;padding:14px 16px 10px;
+  background:#3a0a0e;border-radius:18px 18px 0 0;border-bottom:1px solid var(--panel-b)}
+.sheet h2 .x{margin-left:auto;font-size:20px;color:var(--muted);padding:0 6px}
+.sheet h4{font-size:13px;margin:16px 0 8px;color:var(--gold-l);letter-spacing:1px}
+.sheet p,.sheet li{font-size:12.5px;line-height:1.75;color:rgba(255,248,238,.85)}
+.sheet ul{margin:6px 0;padding-left:20px}
+.sheet::-webkit-scrollbar{width:8px}
+.sheet::-webkit-scrollbar-thumb{background:rgba(232,184,75,.32);border-radius:9px}
+
+/* 规则表 */
+.rtable{display:flex;flex-direction:column;gap:7px}
+.rrow{display:grid;grid-template-columns:116px 1fr 50px 104px;gap:8px;align-items:center;
+  padding:8px;border-radius:11px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.07)}
+.rrow.top{border-color:rgba(255,90,90,.5);background:linear-gradient(90deg,rgba(180,20,26,.35),rgba(0,0,0,.22))}
+.rrow .rname{font-size:12.5px;font-weight:700;line-height:1.35}
+.rrow .rname .mk{display:inline-block;font-size:9.5px;padding:1px 5px;border-radius:99px;
+  background:linear-gradient(160deg,#ffe9b0,#e8b84b);color:#4a1206;margin-left:4px;vertical-align:1px}
+.rrow .rdesc{font-size:11px;color:var(--muted);line-height:1.5;margin-top:2px}
+.rrow .rcount{font-size:11.5px;text-align:right;color:var(--gold-l);line-height:1.4}
+.rrow .rcount small{display:block;color:var(--muted);font-size:10px}
+.rrow .rodd{text-align:right;line-height:1.45}
+.rrow .rodd b{display:block;font-size:11px;color:var(--gold-l);font-weight:700}
+.rrow .rodd small{display:block;font-size:9.5px;color:var(--muted)}
+.minidice{display:flex;gap:3px;flex-wrap:wrap}
+.md{width:17px;height:17px;border-radius:4px;background:linear-gradient(155deg,#fffdf6,#e6d8bf);
+  display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:2px;
+  box-shadow:inset 0 0 0 1px rgba(90,50,10,.35)}
+.md i{border-radius:50%;background:#241209;place-self:center;width:68%;height:68%}
+.md i.r{background:#c2171f}
+.md i.e{background:transparent}
+
+/* 战绩 */
+.hist{display:flex;flex-direction:column;gap:7px}
+.hrow{font-size:12px;padding:8px 10px;border-radius:11px;background:rgba(0,0,0,.22);
+  border:1px solid rgba(255,255,255,.07);line-height:1.6}
+.hrow .h1{display:flex;gap:8px;align-items:center;color:var(--gold-l);font-weight:700;font-size:12.5px}
+.hrow .h1 .t{margin-left:auto;color:var(--muted);font-weight:400;font-size:11px}
+.hrow .h2{color:var(--muted);font-size:11.5px}
+
+/* 结算 */
+.rank{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.rk{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;
+  background:rgba(0,0,0,.24);border:1px solid rgba(255,255,255,.08)}
+.rk.first{border-color:var(--gold);background:linear-gradient(90deg,rgba(232,184,75,.2),rgba(0,0,0,.24))}
+.rk .no{width:22px;text-align:center;font-weight:800;color:var(--gold-l);font-size:14px}
+.rk .av{font-size:19px}
+.rk .nm{flex:1 1 auto;font-size:13.5px;font-weight:700;min-width:0}
+.rk .nm small{display:block;font-weight:400;font-size:11px;color:var(--muted);margin-top:2px}
+.rk .tt{font-size:17px;font-weight:800;color:var(--gold-l)}
+
+/* ============================================================
+   ⑦ 特效层
+   ============================================================ */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}
+#fx .fxtitle{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%) scale(.4);
+  font-size:clamp(30px,9vw,68px);font-weight:900;letter-spacing:6px;white-space:nowrap;
+  color:#fff2cf;text-shadow:0 0 18px #ff5a5a,0 0 42px #ff2a2a,0 6px 0 #7c0f14;
+  opacity:0}
+#fx.show .fxtitle{animation:fxpop 1.9s cubic-bezier(.2,1.2,.3,1) forwards}
+#fx .fxtip{position:absolute;left:50%;top:47%;transform:translateX(-50%);
+  font-size:15px;letter-spacing:2px;color:#ffe6a3;opacity:0;white-space:nowrap}
+#fx.show .fxtip{animation:fxtip 2.1s .18s ease-out forwards}
+@keyframes fxpop{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.35) rotate(-6deg)}
+  22%{opacity:1;transform:translate(-50%,-50%) scale(1.12) rotate(2deg)}
+  38%{transform:translate(-50%,-50%) scale(1) rotate(0)}
+  80%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-56%) scale(1.04)}
+}
+@keyframes fxtip{0%{opacity:0;transform:translate(-50%,6px)}20%{opacity:1}78%{opacity:1}100%{opacity:0}}
+#fx .conf{position:absolute;left:50%;top:40%;width:9px;height:14px;border-radius:2px;
+  background:linear-gradient(160deg,#ffe9b0,#e8b84b);opacity:0}
+#fx.show .conf{animation:confly var(--dur) var(--delay) cubic-bezier(.2,.7,.4,1) forwards}
+@keyframes confly{
+  0%{opacity:0;transform:translate(-50%,-50%) rotate(0deg) scale(.6)}
+  8%{opacity:1}
+  100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) rotate(var(--rot)) scale(1)}
+}
+/* （碗不再晃动：用户要求博出结果时碗保持静止，只由骰子与特效表达） */
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
+  z-index:80;background:rgba(38,6,9,.94);border:1px solid var(--panel-b);color:var(--paper);
+  font-size:13px;padding:10px 18px;border-radius:999px;opacity:0;transition:.28s;pointer-events:none;
+  box-shadow:0 12px 30px rgba(0,0,0,.5)}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ============================================================
+   ⑧ 响应式
+   ============================================================ */
+@media (max-width:899px){
+  #app{padding:10px 10px 22px}
+  .layout{grid-template-columns:1fr}
+  .bowl-wrap{aspect-ratio:1000/1040;max-width:none}
+  .log{max-height:170px}
+  .players{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .pcard{padding:7px 8px}
+  .pcard .ptotal{font-size:17px}
+  .btn-roll{padding:13px 34px;font-size:16px}
+  .rrow{grid-template-columns:88px 1fr 44px 78px;gap:6px}
+  .rrow .rodd b{font-size:10px}
+  .rrow .rodd small{font-size:9px}
+  .rrow .rname{font-size:11.5px}
+  .pdist .drow{grid-template-columns:74px 1fr 34px 54px 0px;gap:5px;font-size:10.5px}
+  .pdist .drow .dt{display:none}
+  .srow{grid-template-columns:1fr 46px 56px 56px;gap:6px;font-size:10.5px}
+  .srow .sd{display:none}
+  .srow.head span:nth-child(5){display:none}
+  .md{width:14px;height:14px}
+  .quotaset{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:600px){
+  /* 手机端把顶栏挤进一行（375–414px 的 iPhone 标准版否则会把仓库图标挤到第二行）：
+     只压「间距」与月标尺寸——按钮内边距与字号保持原样（用户 2026-09-21 明确要求不改按钮大小）。
+     真正吃空间的是 .spacer（flex:1，把按钮组顶到最右），这里改成固定小间距，按钮组紧跟标题。 */
+  /* 手机端顶栏压进一行：间距收紧 + 版本号图标化的音效按钮（见 @media 400 档）。
+     ⚠️ 月标尺寸以 400px 档为准（那里会覆盖这里），此处只兜底 401–600px。 */
+  .topbar{gap:4px}
+  .moon{width:20px;height:20px}
+  /* 手机端音效按钮只留喇叭图标（省 ~35px），把这一行让给仓库图标 */
+  #btn-sound .ico{display:block}
+  #btn-sound #sound-label{display:none}
+  #btn-sound{padding:7px 9px}
+  .brand b{font-size:17px;letter-spacing:1px}
+  .brand span{display:none}
+  .tbtn{padding:7px 10px;font-size:12px}
+  .moon{width:26px;height:26px}   /* 最窄档：再收一档，360px 安卓主流才容得下仓库图标 */
+  /* 右列定宽 76px（按钮正好放得下）→ 左侧文字区宽度恒定，状态栏高度只由"行数"决定。
+     who 在手机上允许折成 2 行（不再 ellipsis 截断），高度变化只发生在"换名字"这一刻，
+     而不会因为"秒表数字多了一位"这种小事去挤动版面。 */
+  .phasebar{padding:8px 10px;gap:5px 8px;grid-template-columns:minmax(0,1fr) 76px;grid-template-areas:"who act" "meta ." "au au";align-items:start}
+  .phasebar .who{font-size:13.5px;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+  .phasebar .who em{font-size:14.5px}
+  .phasebar .pill{font-size:11px;padding:2px 7px}
+  .phasebar .tbtn{font-size:11px;padding:5px 9px}
+  .phasebar .phase-act .tbtn{width:76px;text-align:center}
+}
+@media (max-width:400px){
+  .players{grid-template-columns:1fr}
+  .brand b{font-size:17px}
+  /* 窄屏（iPhone SE 375 / 360 安卓）再收一档：胶囊字号降一级，右列不变。
+     右列不变是关键 —— 变的是左列文字，行数变化不牵动按钮位置。 */
+  .phasebar{grid-template-columns:minmax(0,1fr) 76px;padding:7px 9px;grid-template-areas:"who act" "meta ." "au au";align-items:start}
+  .phasebar .who{font-size:12.5px}
+  .phasebar .who em{font-size:13.5px}
+  .phasebar .pill{font-size:10px;padding:2px 6px}
+}
+/* 联机面板 */
+#net-modal{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;background:rgba(10,2,2,.62);padding:18px}
+#net-modal.show{display:flex}
+.net-card{position:relative;background:var(--panel);border:1px solid var(--panel-b);border-radius:16px;padding:20px 18px;width:100%;max-width:340px;box-shadow:0 18px 60px rgba(0,0,0,.5)}
+.net-code{font-size:38px;font-weight:800;letter-spacing:10px;color:var(--gold-l);text-align:center;padding:8px 0 2px;font-variant-numeric:tabular-nums}
+.net-input{width:100%;background:rgba(0,0,0,.25);border:1px solid var(--panel-b);border-radius:10px;color:#f6e7c8;font-size:15px;padding:9px 10px;box-sizing:border-box}
+.net-lb{display:block;font-size:12px;color:#b89f78;margin:10px 0 5px;letter-spacing:1px}
+.net-or{text-align:center;color:#8d7a5c;font-size:12px;margin:12px 0}
+.net-note{font-size:12px;color:#a08c68;line-height:1.6;margin:10px 0 0}
+.net-err{font-size:13px;color:#ff9d8a;background:rgba(120,20,10,.25);border-radius:8px;padding:7px 10px;margin:0 0 8px}
+.net-roster{display:flex;flex-direction:column;gap:5px;margin-top:4px}
+.net-seat{background:rgba(0,0,0,.22);border-radius:8px;padding:6px 10px;font-size:13.5px}
+#net-close-x{position:absolute;top:10px;right:10px}

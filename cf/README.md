@@ -50,7 +50,7 @@ woo3an.top/ws?...      Worker → 每个房间号一个 Durable Object
 |---|---|
 | `src/worker.js` | Worker 入口 + `RoomDO`（建房/加入/开局/掷骰广播/重连/解散） |
 | `wrangler.jsonc` | Worker 名 `bobing-game`、静态资源 ASSETS、Durable Object ROOMS、路由 `woo3an.top/bobing*` 与 `woo3an.top/ws*` |
-| `public/index.html` | 游戏本体（由项目根 `index.html` 同步而来，别直接改） |
+| `public/index.html` | 游戏本体（由仓库 `src/` 生成，别直接改） |
 | `test-room.js` | 服务端协议测试（Node ws 客户端，44 项断言，含掉线托管/取消/全员解散） |
 | `ws-probe.js` | 线上 WebSocket 直连探针：只做一次 WS 升级、不碰 HTTP 预检，判断握手有没有被路由或缓存拦掉（`node ws-probe.js`） |
 | `mock-server.js` | 本地模拟房间服务（协议与 Worker 一致，供浏览器 e2e 测试用） |
@@ -103,5 +103,5 @@ npm start                 # 自动构建后启动服务
 
 - 服务端**不跑游戏规则**（只做房间记录 + 事件追加），规则在客户端，与 CloudBase 版一致。
   因此：无防作弊，只适合熟人局。
-- `public/index.html` 是同步产物，改游戏请改项目根的 `index.html` 再执行 `npm run build`。
+- `public/index.html` 是同步产物，改游戏请改上级目录的 `src/` 再执行 `npm run build`。
 - 免费额度用尽会拒绝服务（不会产生账单），下月重置。

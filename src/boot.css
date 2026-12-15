@@ -1,0 +1,6 @@
+/* 防闪：JS 还没跑起来时，牌桌必须先藏住。
+   #view-table 已带 inline display:none，但它里面 .layout 是 grid（第 2 列 min 330px），
+   小屏上首帧按栅格量一次尺寸会视觉溢出，看着就是"页面先跳一下"。
+   双保险：用 html:not(.booted) 在脚本启动前把 #view-table 与 #fx 一起摁住。
+   html 的 booted 类由脚本在 DOM 就绪后同步加上，正常用户看不到任何差别。 */
+html:not(.booted) #view-table,html:not(.booted) #fx{display:none !important}

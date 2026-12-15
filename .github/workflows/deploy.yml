@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'src/**'
       - 'cf/src/**'
       - 'cf/build.cjs'
       - 'cf/public/**'

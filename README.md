@@ -190,7 +190,7 @@ npm --prefix cf start              # 自动构建，默认 127.0.0.1:8911
 ## 部署
 
 **推到 `main` 后先测试，全部通过才发布**：`.github/workflows/deploy.yml` 会自动把游戏部署到 Cloudflare
-（`index.html`、`cf/src/`、`cf/build.cjs`、`cf/public/`、`cf/wrangler.jsonc` 有变动才跑，改文档不部署）。
+（`src/`、`index.html`、`cf/src/`、`cf/build.cjs`、`cf/public/`、`cf/wrangler.jsonc` 有变动才跑，改文档不部署）。
 备用入口由 `pages.yml` 同步更新，都不用手敲命令。
 
 ```bash
@@ -201,8 +201,7 @@ cd cf && npm run build && npx wrangler deploy --no-bundle
 首次用 Actions 前，去仓库 **Settings → Secrets and variables → Actions** 添加一个仓库密钥
 `CLOUDFLARE_API_TOKEN`（Cloudflare 里给的 Workers 部署令牌）。
 
-> 部署流程会先把仓库根的 `index.html` 同步到 `cf/public/index.html`（Worker 的静态目录），
-> 所以不用手动 cp，也不会上线旧版本。
+> 发布时从 `src/` 构建单文件，根目录与 Worker 的页面内容一致。
 >
 > **线上分工**：`woo3an.top/bobing/` 与 `/ws` 归本仓库的 Worker `bobing-game`；
 > `woo3an.top` 的根路径是博客，归另一个 Worker `rhinelab-blog`
@@ -211,7 +210,13 @@ cd cf && npm run build && npx wrangler deploy --no-bundle
 
 ## 自检
 
-只编辑根目录的 `index.html`。运行 `npm --prefix cf run build` 生成并校验 `cf/public/index.html`，生成文件不入库。
+### 修改源码和嵌入 H5
+
+1. 在 `src/` 下修改对应文件。`page.html` 中的 inline 占位符决定加载顺序，脚本仍共享原来的全局作用域。
+2. 运行 `npm --prefix cf run build`，同时生成根目录 `index.html` 和 Worker 的 `cf/public/index.html`。提交源码和根目录单文件。CI 用 `node cf/build.cjs --check` 检查两者是否同步。
+3. 双击根目录 `index.html` 即可游玩。H5 只需嵌入这个文件的 UTF-8 内容，支持 Base64 解码后赋给 iframe.srcdoc。已嵌入的快照不会自动更新。
+4. 运行 `node tools/test-embed.cjs` 测试嵌入、开局和判奖。可通过环境变量 `CHROME` 指定 Chrome 或 Edge 可执行文件。
+
 分支推送和 PR 自动运行房间测试、浏览器探针。两个发布流程都复用 `.github/workflows/check.yml`，测试失败时停止发布。
 
 ```bash
@@ -236,12 +241,17 @@ NODE_PATH=cf/node_modules node tools/audio-recovery-check.js 9338 "https://woo3a
 
 ```
 bobing/
-├── index.html           游戏本体（单文件、零依赖，所有功能都在这里）
+├── index.html           构建产物，直接打开或嵌入 H5
+├── src/                 游戏源码
+│   ├── page.html        页面结构和内联顺序
+│   ├── rules.js         判奖逻辑（配置见 config.js）
+│   ├── game.js          掷骰和结算
+│   ├── network.js       联机客户端
+│   └── selftest.js      浏览器自检
 ├── tools/
 │   ├── run_probes.sh    一键跑全套浏览器探针
 │   ├── audio-recovery-check.js  音频恢复路径回归（挂起 → 各条唤醒路径）
-│   ├── gen_bowl.js      碗与骰子的几何生成器
-│   └── bowl_base.html   建模基线（重建碗时从这里改）
+│   └── test-embed.cjs   单文件嵌入回归
 ├── cf/                  联机服务
 │   ├── src/worker.js    Worker + RoomDO（房间状态机 / 广播 / 托管）
 │   ├── wrangler.jsonc   部署配置（静态资源 + DO 绑定 + 域名路由）

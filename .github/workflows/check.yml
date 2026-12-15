@@ -19,8 +19,12 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
+      - name: 确认单文件与源码同步
+        run: node cf/build.cjs --check
       - run: npm --prefix cf ci --ignore-scripts
       - name: 构建、托管回归和本地房间协议
         run: npm --prefix cf test
       - name: Chrome 判奖穷举、游戏流程与窄屏回归
         run: CHROME=google-chrome bash tools/run_probes.sh
+      - name: H5 单文件嵌入与掷骰
+        run: node tools/test-embed.cjs
