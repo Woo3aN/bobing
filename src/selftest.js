@@ -468,6 +468,14 @@
   /* ---- 真实事件驱动：设置页 / 开始 / 博一次 ---- */
   function testInput() {
     window.__game.setFast(true);
+    function inView(id) {
+      var el = document.getElementById(id), rect = el.getBoundingClientRect();
+      var hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      ok(id + ' 首屏可点击', rect.top >= 0 && rect.bottom <= innerHeight && el.contains(hit),
+        Math.round(rect.bottom) + '/' + innerHeight);
+    }
+    inView('btn-start');
+    inView('btn-net');
     function rows() { return document.querySelectorAll('#setup-players .prow-setup'); }
     ok('默认 4 个玩家输入框', rows().length === 4, rows().length);
     document.querySelector('#count-set .chip[data-n="6"]').click();
@@ -478,6 +486,7 @@
     inp.value = '阿明';
     inp.dispatchEvent(new Event('input', { bubbles: true }));
     document.getElementById('btn-start').click();
+    inView('btn-roll');
     ok('开始后进入牌桌', document.getElementById('view-table').style.display !== 'none', document.getElementById('view-table').style.display);
     var st = window.__game.state();
     ok('玩家数 = 5', st.players.length === 5, st.players.length);
@@ -512,7 +521,7 @@
 
     /* 单人挑战：1 人可开桌 */
     var c1 = document.querySelector('#count-set .chip[data-n="1"]');
-    ok('设置页有「1 人 · 单人挑战」选项', !!c1, c1 ? c1.textContent : '缺失');
+    ok('设置页有单人选项', !!c1, c1 ? c1.textContent : '缺失');
     document.getElementById('btn-restart').click();
     c1.click();
     ok('点「1 人」后只剩 1 行', document.querySelectorAll('#setup-players .prow-setup').length === 1,
@@ -631,7 +640,7 @@
     var areas = getComputedStyle(document.querySelector('.phasebar')).gridTemplateAreas;
     /* 区名不能用 auto —— 那是 grid-area 的关键字，grid-area:au 才引用得到它
        （踩过：区名叫 auto 时 .auto-act 被自动放置塞进右列 76px，手机上按钮全溢出） */
-    ok('状态栏是 3 行栅格，第三行留给自动模式（au）',
+    ok('状态栏为自动模式保留独立区域（au）',
       areas.indexOf('au au') >= 0, areas);
     ok('速度三档都在', document.querySelectorAll('#auto-speed .sp').length === 3,
       String(document.querySelectorAll('#auto-speed .sp').length));

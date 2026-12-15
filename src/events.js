@@ -33,8 +33,6 @@ function renderQuotaSet() {
 function renderQuotaMeta() {
   var tot = document.getElementById('quota-total');
   if (tot) tot.textContent = '（共 ' + totalAll() + ' 份）';
-  var note = document.getElementById('setup-quota-note');
-  if (note) note.textContent = '本桌共 ' + totalAll() + ' 份：' + quotaSummary() + '。';
   var rt = document.getElementById('rules-quota-total');
   if (rt) rt.textContent = totalAll();
   var rl = document.getElementById('rules-quota-list');
@@ -49,16 +47,18 @@ function renderSetup() {
   for (var i = 0; i < setupCfg.count; i++) {
     var nm = setupCfg.names[i] || ('玩家' + (i + 1));
     html += '<div class="prow-setup" data-i="' + i + '">' +
-      '<span class="av" data-av="' + i + '" title="换头像">' + AVATARS[i % AVATARS.length] + '</span>' +
-      '<input type="text" maxlength="8" value="' + escapeHtml(nm) + '" data-name="' + i + '" placeholder="玩家' + (i + 1) + '">' +
-      (setupCfg.count > 1 ? '<button class="del" data-del="' + i + '">×</button>' : '') +
+      '<button class="av" type="button" aria-label="更换玩家' + (i + 1) + '头像" data-av="' + i + '" title="换头像">' + ((setupCfg.avatars && setupCfg.avatars[i]) || AVATARS[i % AVATARS.length]) + '</button>' +
+      '<input type="text" aria-label="玩家' + (i + 1) + '昵称" maxlength="8" value="' + escapeHtml(nm) + '" data-name="' + i + '" placeholder="玩家' + (i + 1) + '">' +
+      (setupCfg.count > 1 ? '<button class="del" aria-label="移除玩家' + (i + 1) + '" data-del="' + i + '">×</button>' : '') +
       '</div>';
   }
   box.innerHTML = html;
   var chips = document.querySelectorAll('#count-set .chip');
   for (var c = 0; c < chips.length; c++) {
+    chips[c].setAttribute('aria-pressed', String(Number(chips[c].dataset.n) === setupCfg.count));
     chips[c].className = 'chip' + (Number(chips[c].getAttribute('data-n')) === setupCfg.count ? ' on' : '');
   }
+  document.getElementById('btn-start').textContent = setupCfg.count === 1 ? '单人挑战' : setupCfg.count + ' 人开桌';
   renderQuotaSet();
 }
 
@@ -114,7 +114,7 @@ function bindEvents() {
       var i = Number(av.getAttribute('data-av'));
       var cur = AVATARS.indexOf(av.textContent.trim());
       av.textContent = AVATARS[(cur + 1) % AVATARS.length];
-      setupCfg.avatars = setupCfg.avatars || {};
+      setupCfg.avatars = setupCfg.avatars || [];
       setupCfg.avatars[i] = av.textContent.trim();
       return;
     }
@@ -122,6 +122,7 @@ function bindEvents() {
     if (del) {
       var j = Number(del.getAttribute('data-del'));
       setupCfg.names.splice(j, 1);
+      if (setupCfg.avatars) setupCfg.avatars.splice(j, 1);
       setupCfg.count = Math.max(1, setupCfg.count - 1);
       renderSetup();
     }
@@ -145,6 +146,7 @@ function bindEvents() {
     }
     document.getElementById('view-setup').style.display = 'none';
     document.getElementById('view-table').style.display = '';
+    window.scrollTo(0, 0);
     newGame({ players: ps });
     buildDice();
     settle(state.dice, true);
@@ -258,7 +260,6 @@ function bindEvents() {
     renderSetup();
   });
   document.getElementById('btn-rules').addEventListener('click', function () { renderRulesOdds(); openModal('modal-rules'); });
-  document.getElementById('btn-rules2').addEventListener('click', function () { renderRulesOdds(); openModal('modal-rules'); });
   document.getElementById('btn-stat').addEventListener('click', function () { renderStatModal(); openModal('modal-stat'); });
   document.getElementById('btn-hist').addEventListener('click', function () { renderHistModal(); openModal('modal-hist'); });
   document.getElementById('btn-clear-hist').addEventListener('click', function () { saveHistory([]); renderHistModal(); toast('历史战绩已清空'); });

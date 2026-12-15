@@ -60,13 +60,9 @@
   <div id="view-setup" class="setupwrap" data-page-node-id="sWlIXXT7mMwGwHmltWof8d">
     <div class="card" data-page-node-id="xzlHOgnUb5L6hPAJgk5Nac">
       <h3 data-page-node-id="jD6jXtwA1KFMXbISv5mtM6">开桌设置</h3>
-      <p class="setup-note" data-page-node-id="KAhiimQFoyeyAmLZM0UWH6">
-        本地多人轮流博——同一台电脑或手机，围一圈轮流点「博一次」。<br data-page-node-id="Mu7ntiaHxzoTDPt021yKuV">
-        选「1 人」就是<b>单人挑战</b>：自己一桌刷手气，看第几把能博出状元。<br>
-        <span id="setup-quota-note">默认六骰六十三份：状元 1 · 对堂 2 · 三红 4 · 四进 8 · 二举 16 · 一秀 32</span>。
-      </p>
+      <p class="setup-note">选人数，同一台设备轮流博。用各自的手机玩，请选「联机对战」。</p>
       <div class="chipset" id="count-set" data-page-node-id="nyWIAkWGKV3v9G7Wz4QcGM">
-        <button class="chip" data-n="1">1 人 · 单人挑战</button>
+        <button class="chip" data-n="1">单人</button>
         <button class="chip" data-n="2" data-page-node-id="4aIjB9q2CJiRbnLF2pB5r0">2 人</button>
         <button class="chip" data-n="3" data-page-node-id="MNEiwDALp58cYlCh2vDhx6">3 人</button>
         <button class="chip on" data-n="4" data-page-node-id="jJbydhFEHaS9rgR5i5DIDf">4 人</button>
@@ -84,12 +80,13 @@
       </div>
       <h4 style="font-size:13px;margin:16px 0 8px;color:var(--gold-l);letter-spacing:1px" data-page-node-id="qqtRbxKDK0mt8Vi8bk3lBs">玩家</h4>
       <div id="setup-players" data-page-node-id="9li9UEPNB1YnBsyQnC6iyU"></div>
-      <h4 class="setup-h4">奖项数量<small id="quota-total"></small></h4>
-      <div class="quotaset" id="quota-set"></div>
+      <details class="prize-options">
+        <summary>奖项数量<small id="quota-total"></small></summary>
+        <div class="quotaset" id="quota-set"></div>
+      </details>
       <div class="setup-actions" data-page-node-id="5uuYKKy9av6m2RLdKKJQMQ">
-        <button class="btn-primary" id="btn-start" data-page-node-id="4jV5TcCFT6fxUTTKZcIIRP">开 桌</button>
-        <button class="btn-ghost" id="btn-rules2" data-page-node-id="TxOiYmmc1njFtRrBHXQ50O">先看规则</button>
-        <button class="btn-ghost" id="btn-net" title="和不同设备的朋友联机博饼">🌐 联机对战</button>
+        <button class="btn-primary" id="btn-start" data-page-node-id="4jV5TcCFT6fxUTTKZcIIRP">开始博饼</button>
+        <button class="btn-ghost" id="btn-net" title="和不同设备的朋友联机博饼">联机对战</button>
       </div>
     </div>
   </div>
@@ -313,11 +310,11 @@
             <div class="dice-field" id="dice-field" data-page-node-id="WuojffUJBFESOdUle87xNX"></div>
           </div>
         </div>
-        <div class="result" id="result" data-page-node-id="dKabsdVlyTEnbVI6MryJgS">
+        <div class="result" id="result" aria-live="polite" data-page-node-id="dKabsdVlyTEnbVI6MryJgS">
           <div style="flex:1 1 auto" data-page-node-id="Y4cgWgTmA0oCAKXzWiWeUS">
             <div class="rname" id="res-name" data-page-node-id="bQtbPs5b2kCpxirJo0gz7J">准备开博</div>
             <div class="rdice" id="res-dice" data-page-node-id="zbayVtBDVm0pBOXxNtGE5C">—</div>
-            <div class="rdesc" id="res-desc" data-page-node-id="VGo5PnhMASNfABosBoi5QR">点下面的按钮把六颗骰子丢进大碗</div>
+            <div class="rdesc" id="res-desc" data-page-node-id="VGo5PnhMASNfABosBoi5QR">点击金色按钮，掷出六颗骰子</div>
           </div>
         </div>
         <div class="rollbar" data-page-node-id="2pi8g9FLXMhrCcAWtZFWZe">

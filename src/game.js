@@ -308,7 +308,7 @@ function afterRoll(silent) {
     }
   }
   renderAll();
-  armIdle();     /* 轮次推进完 → 给当前座次重新起 45 秒代博/自动跳过计时（联机才有，单机直接返回） */
+  armIdle();     /* 轮次推进完 → 给当前座次重新启动代博/自动跳过计时（联机才有，单机直接返回） */
 }
 
 function enterFinalRound() {

@@ -1,5 +1,10 @@
 # 中秋博饼
 
+[![在线体验](https://img.shields.io/badge/在线体验-woo3an.top%2Fbobing-8B1A1A?style=flat-square)](https://woo3an.top/bobing/)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20Durable%20Objects-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
+[![单文件零依赖](https://img.shields.io/badge/单文件-零依赖-2E7D32?style=flat-square)](#开发)
+[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
+
 用六颗骰子在红碗里博一桌中秋彩头。支持单人挑战、同屏轮流博和跨设备联机。游戏页面是一个独立的 HTML 文件，可以直接打开，也可以嵌入 H5。
 
 **[在线玩](https://woo3an.top/bobing/)** · [备用入口](https://woo3an.github.io/bobing/) · [查看单文件](index.html) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE)
@@ -10,8 +15,8 @@
 
 | 模式 | 人数 | 怎么玩 |
 | --- | ---: | --- |
-| 单人挑战 | 1 | 选「1 人 · 单人挑战」，看看几把能博出状元。 |
-| 同屏轮流 | 2–15 | 设置名字和奖品数量，按照屏幕提示把设备传给下一位。 |
+| 单人挑战 | 1 | 选「单人」，点击「单人挑战」，看看几把能博出状元。 |
+| 同屏轮流 | 2–15 | 设置名字，展开「奖项数量」可调整份数，按照屏幕提示把设备传给下一位。 |
 | 联机对战 | 2–20 | 打开在线版，房主创建房间，其他玩家输入四位房间号加入。 |
 
 单机游玩只需下载根目录的 [index.html](index.html)，无需安装依赖。本地战绩保存在当前浏览器。跨设备联机需要连接房间服务。
@@ -21,7 +26,7 @@
 
 <img src="preview-mobile.png" alt="手机端牌桌" width="300">
 
-![开启自动模式后连续掷骰](gif-auto.gif)
+[查看自动模式演示（早期界面）](gif-auto.gif)
 
 </details>
 
@@ -87,8 +92,8 @@ npm --prefix cf start
 | 命令 | 验证范围 |
 | --- | --- |
 | `node cf/build.cjs --check` | 已提交的单文件与源码是否一致 |
-| `npm --prefix cf test` | 构建、托管、回合和本地 WebSocket 协议 |
-| `bash tools/run_probes.sh` | Chrome 判奖穷举、流程、联机和窄屏布局 |
+| `npm --prefix cf test` | 构建、5 项托管、5 项回合和 59 项协议测试 |
+| `bash tools/run_probes.sh` | 13 组 Chrome 探针，含判奖穷举、首屏点击和窄屏布局 |
 | `node tools/test-embed.cjs` | H5 嵌入、开局、掷骰和对堂判定 |
 
 浏览器测试可用环境变量 `CHROME` 指定浏览器可执行文件。运行本地服务后还可打开 [双端联机测试](http://127.0.0.1:8911/dev/__e2e.html)。音频恢复专项测试见 [脚本说明](tools/audio-recovery-check.js)。
